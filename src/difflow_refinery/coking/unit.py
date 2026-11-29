@@ -12,29 +12,38 @@ volume yields are functions of its API gravity:
 * gasoline, vol% = 186.5 / (131.5 + API) x gasoline wt%
 * gas oil, vol%  = 155.5 / (131.5 + API) x gas oil wt%
 
-The constants are transcribed as the book's table gives them. They are
-**not** re-checked against the book in this repository (no copy at hand),
-so treat them as UNVERIFIED until checked. Two independent pieces of data
-are consistent with them: the delta-base coke vector of the Du et al.
-(2025) Case 2 cokers (+0.0156 per wt% CCR, against 1.6/100), and the coke
-trend in Castiglioni (1983).
+These are Table 5.5 of the book, checked against the printed table (#545;
+the book prints "1.6 =" for "1.6 x", and its Table 5.7 spells the volume
+factor out as 186.5/(131.5 + API)). Table 5.5 states its conditions: coke
+drum 35-45 psig, straight-run residue, gas oil end point 875-925 F,
+gasoline end point 400 F. The base drum pressure is therefore 40 psig
+(2.76 bar g). The delta-base coke vector of the Du et al. (2025) Case 2
+cokers (+0.0156 per wt% CCR, against 1.6/100) is consistent with it.
 
 The volume formulas fix the products' gravities. A product with mass yield
 ``w`` and volume yield ``v`` has ``SG = SG_feed * w / v``. So the gasoline is
 at ``SG_feed (131.5 + API) / 186.5`` and the gas oil at
 ``SG_feed (131.5 + API) / 155.5``.
 
-Everything else is ILLUSTRATIVE (typical values, not fitted to any one
-source):
+From the same chapter:
 
-* the split of gas into dry gas and LPG;
-* the split of gas oil into coker diesel (light coker gas oil) and heavy
-  coker gas oil, and the gravity spread between them, which keeps the gas
-  oil's volume;
-* the sulfur and nitrogen distributions among the products;
+* the dry gas share of the C4- gas, 0.623 by mass, from the gas composition
+  of Table 5.8 (H2, CO2, C1, C2 against C3, C4);
+* the sulfur and nitrogen distributions, Table 5.9 (light + heavy naphtha
+  summed);
+* the light/heavy coker gas oil split, 67.3/32.7 vol% at 30 and about 13
+  API (Sec. 5.3): 0.648 of the gas oil's mass is light (coker diesel), at
+  an SG 0.034 under the gas oil's.
+
+ILLUSTRATIVE (not from a source):
+
 * the olefin contents of naphtha and diesel;
 * the operating-lever sensitivities (drum pressure, coil outlet temperature,
-  recycle ratio).
+  recycle ratio). Their directions for pressure and recycle follow Gary et
+  al.'s Table 5.4. For heater outlet temperature the sources disagree: Gary
+  et al.'s Table 5.4 has coke, gas and naphtha RISE with it, and Sawarkar et
+  al. (2007, Table 9) have coke FALL with drum temperature. The lever here
+  makes coke fall; see the docs.
 
 All feed nickel and vanadium report to the coke. Sulfur in the gas leaves
 as H2S, and nitrogen in the gas as NH3. Both are carved out of the C4-
@@ -201,21 +210,23 @@ class CokerParams(ParamsMixin):
             (11.29, 0.343).
         gasoline_vol_k: Gasoline vol% = k / (131.5 + API) x wt% (186.5).
         gas_oil_vol_k: Gas oil vol% = k / (131.5 + API) x wt% (155.5).
-        dry_gas_share: ILLUSTRATIVE. Dry gas (C2-) share of the hydrocarbon
-            gas (0.65).
-        diesel_share: ILLUSTRATIVE. Coker diesel (light coker gas oil)
-            share of the gas oil (0.5).
-        diesel_sg_offset: ILLUSTRATIVE. Diesel SG = gas oil SG - offset; the
-            heavy gas oil takes the volume left (0.05).
-        sulfur_split: ILLUSTRATIVE. Shares of feed S to (gas as H2S,
-            naphtha, diesel, gas oil, coke); sum 1 (0.30, 0.05, 0.12, 0.23,
-            0.30).
-        nitrogen_split: ILLUSTRATIVE. Shares of feed N to (gas as NH3,
-            naphtha, diesel, gas oil, coke); sum 1 (0.01, 0.02, 0.07, 0.15,
-            0.75).
+        dry_gas_share: Dry gas (H2, CO2, C1, C2) mass share of the
+            hydrocarbon gas, from Gary et al. Table 5.8 (0.623).
+        diesel_share: Coker diesel (light coker gas oil) mass share of the
+            gas oil, from Gary et al.'s 67.3/32.7 vol% split at 30/13 API
+            (0.648).
+        diesel_sg_offset: Diesel SG = gas oil SG - offset, from the same
+            split (0.034); the heavy gas oil takes the volume left.
+        sulfur_split: Shares of feed S to (gas as H2S, naphtha, diesel, gas
+            oil, coke); sum 1. Gary et al. Table 5.9 (0.30, 0.05, 0.154,
+            0.196, 0.30).
+        nitrogen_split: Shares of feed N to (gas as NH3, naphtha, diesel,
+            gas oil, coke); sum 1. Gary et al. Table 5.9 (0, 0.01, 0.02,
+            0.22, 0.75).
         naphtha_olefins_vol, diesel_olefins_vol: ILLUSTRATIVE. Olefins, vol%
             (40, 25).
-        drum_P, drum_P_ref: Drum pressure and its base, bar gauge (1.03).
+        drum_P, drum_P_ref: Drum pressure and its base, bar gauge (2.76:
+            40 psig, inside Table 5.5's 35-45 psig).
         coil_outlet_T, coil_outlet_T_ref: Heater outlet temperature and its
             base, K (768.15, 495 C).
         recycle, recycle_ref: Recycle ratio (recycle / fresh feed) and its
@@ -223,8 +234,9 @@ class CokerParams(ParamsMixin):
         coke_per_bar, coke_per_K, coke_per_recycle: ILLUSTRATIVE. Relative
             change of the coke yield per bar of drum pressure (+0.04), per K
             of coil outlet (-0.002) and per unit of recycle ratio (+0.6).
-            Higher pressure or recycle makes more coke and gas; a hotter coil
-            less coke (Gary et al., qualitatively).
+            Higher pressure or recycle makes more coke and gas (Gary et al.
+            Table 5.4); a hotter coil less coke (Sawarkar et al. Table 9;
+            Gary et al. Table 5.4 says more).
         gas_per_bar, gas_per_K, gas_per_recycle: ILLUSTRATIVE. The same for
             the gas yield (+0.03, +0.001, +0.4).
         yield_model: ``"correlation"`` (Gary et al.) or ``"kinetic"``: the
@@ -242,15 +254,15 @@ class CokerParams(ParamsMixin):
     gasoline_per_ccr: float = 0.343
     gasoline_vol_k: float = 186.5
     gas_oil_vol_k: float = 155.5
-    dry_gas_share: float = 0.65
-    diesel_share: float = 0.5
-    diesel_sg_offset: float = 0.05
-    sulfur_split: tuple = (0.30, 0.05, 0.12, 0.23, 0.30)
-    nitrogen_split: tuple = (0.01, 0.02, 0.07, 0.15, 0.75)
+    dry_gas_share: float = 0.623
+    diesel_share: float = 0.648
+    diesel_sg_offset: float = 0.034
+    sulfur_split: tuple = (0.30, 0.05, 0.154, 0.196, 0.30)
+    nitrogen_split: tuple = (0.0, 0.01, 0.02, 0.22, 0.75)
     naphtha_olefins_vol: float = 40.0
     diesel_olefins_vol: float = 25.0
-    drum_P: float = 1.03
-    drum_P_ref: float = 1.03
+    drum_P: float = 2.76
+    drum_P_ref: float = 2.76
     coil_outlet_T: float = 768.15
     coil_outlet_T_ref: float = 768.15
     recycle: float = 0.05

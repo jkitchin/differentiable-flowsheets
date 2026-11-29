@@ -13,8 +13,15 @@
    published ``delta / Del``. Sign agreement and ratio are printed, not
    asserted. Needs the benchmark data (``du2025.fetch(cases=(2,))``).
 
-No published coker yield data for named residues are reproduced: none were
-at hand. #534 asks for two; that remains open (#545).
+Gary et al. (#545):
+
+10. Table 5.5 is the correlation the unit implements (checked against the
+    printed table); Tables 5.8 / 5.9 and Sec. 5.3 give the dry gas share,
+    the S/N distributions and the gas oil split -- recomputed here.
+11. Published yields for named residues: Gary et al. Table 5.11 (Arabian
+    Medium VR) and DeBiase & Elliott (1982) via Sawarkar et al. Table 3 (six
+    residues; their yields are "estimated at constant recycle ratio and
+    pressure"). Printed with RMS; asserted only loosely.
 
 Kinetic yield model (#546, ``CokerParams(yield_model="kinetic")``):
 
@@ -206,3 +213,54 @@ def test_sloan_pressure_recycle():
         print(f"\n{model}: coke {100 * old:.1f} -> {100 * new:.1f} wt%, ratio {old / new:.3f}; "
               f"Sloan et al. 32.1 -> 29.7, ratio {32.1 / 29.7:.3f}")
         assert old > new
+
+
+# ----- Gary et al. (#545) -----------------------------------------------------
+
+#: Gary et al. Table 5.8, delayed coker gas (S-free), mol%, with molar masses.
+GARY_T58 = {"H2": (13.7, 2.016), "CO2": (0.2, 44.01), "CH4": (51.4, 16.043),
+            "C2H4": (1.5, 28.054), "C2H6": (15.9, 30.069), "C3H6": (3.1, 42.081),
+            "C3H8": (8.2, 44.096), "C4H8": (2.4, 56.107), "iC4": (1.0, 58.122),
+            "nC4": (2.6, 58.122)}
+
+#: residue: (API, CCR wt%, S wt%, gas C4-, naphtha, gas oil, coke wt%).
+NAMED_RESIDUES = {
+    "Arabian Medium VR (Gary T5.11)": (4.9, 23.3, 5.4, 9.3, 10.0, 46.7, 34.0),
+    "Brega": (12.3, 14.6, 1.06, 7.0, 18.6, 52.4, 22.0),
+    "Orinoco": (2.6, 23.3, 4.4, 16.3, 16.2, 29.6, 37.9),
+    "Alaskan North Slope": (8.9, 16.1, 2.16, 11.3, 14.6, 47.6, 26.5),
+    "Maya": (2.6, 25.5, 4.91, 13.2, 19.3, 29.2, 38.3),
+    "Light Arabian": (7.4, 15.4, 4.1, 11.1, 16.1, 45.8, 27.0),
+    "Heavy Arabian": (4.5, 24.2, 5.25, 13.2, 13.5, 40.4, 33.0),
+}
+
+
+def test_gary_sourced_constants():
+    p = CokerParams()
+    m = {k: x * mw for k, (x, mw) in GARY_T58.items()}
+    dry = sum(m[k] for k in ("H2", "CO2", "CH4", "C2H4", "C2H6")) / sum(m.values())
+    assert p.dry_gas_share == pytest.approx(dry, abs=5e-4)
+    assert sum(m.values()) / 100.0 == pytest.approx(22.12, abs=0.06)     # the table's MW
+    sg = lambda api: 141.5 / (131.5 + api)                               # noqa: E731
+    light, heavy = 67.3 * sg(30.0), 32.7 * sg(13.0)
+    assert p.diesel_share == pytest.approx(light / (light + heavy), abs=5e-4)
+    assert p.diesel_sg_offset == pytest.approx((light + heavy) / 100.0 - sg(30.0), abs=5e-4)
+    assert p.sulfur_split == (0.30, 0.017 + 0.033, 0.154, 0.196, 0.30)
+    assert p.nitrogen_split == (0.0, 0.01, 0.02, 0.22, 0.75)
+
+
+def test_named_residues():
+    u = DelayedCoker()
+    errs = []
+    print("\nresidue                          gas        naphtha     gas oil     coke  (ours / published)")
+    for name, (api, ccr, s, *pub) in NAMED_RESIDUES.items():
+        o = u.solve(CokerFeed.from_properties(1.0, sg=141.5 / (131.5 + api), sulfur_wt=s, ccr_wt=ccr))
+        ours = [100 * float(o["yield.dry_gas"] + o["yield.lpg"] + o["yield.h2s"] + o["yield.nh3"]),
+                100 * float(o["yield.naphtha"]),
+                100 * float(o["yield.diesel"] + o["yield.gas_oil"]),
+                100 * float(o["yield.coke"])]
+        errs.append(np.array(ours) - np.array(pub))
+        print(f"{name:32s} " + "  ".join(f"{a:5.1f}/{b:5.1f}" for a, b in zip(ours, pub)))
+    rms = np.sqrt(np.mean(np.square(errs), axis=0))
+    print("RMS gas, naphtha, gas oil, coke:", np.round(rms, 1))
+    assert rms[3] < 4.0

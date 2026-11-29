@@ -4,17 +4,22 @@ A library, not a palette operation (like `fcc`). `DelayedCoker.solve(feed |
 [feeds], **overrides)` -> flat dict; `coker_block` for `difflow.planning`.
 
 Invariants (do not weaken them):
-- Yields are Gary, Handwerk & Kaiser (5th ed., ch. 5) delayed-coking
-  correlations in CCR, volume yields in API. The constants are TRANSCRIBED,
-  NOT re-checked against the book here (UNVERIFIED): mark them so until
-  someone checks. Du et al. Case 2's coke delta (+0.0156/wt% CCR) agrees
+- Yields are Gary, Handwerk & Kaiser (5th ed.) Table 5.5, CHECKED against
+  the printed table (#545). Its conditions: drum 35-45 psig (base drum_P
+  2.76 barg = 40 psig), straight-run residue, gas oil EP 875-925 F,
+  gasoline EP 400 F. Du et al. Case 2's coke delta (+0.0156/wt% CCR) agrees
   with 1.6.
+- SOURCED from the same chapter (#545): dry_gas_share 0.623 (Table 5.8 by
+  mass), sulfur/nitrogen splits (Table 5.9), diesel_share 0.648 and
+  diesel_sg_offset 0.034 (Sec. 5.3: LCGO/HCGO 67.3/32.7 vol% at 30/13 API).
 - The product SGs FOLLOW from the volume formulas (SG = SG_feed * w / v);
   never set them independently or the volume balance breaks.
 - H2S and NH3 are carved out of the C4- gas, so the mass balance closes
   exactly; S and N splits sum to 1 (validated); all Ni+V goes to coke.
-- ILLUSTRATIVE: dry gas/LPG split, diesel/HCGO split and SG offset, S/N
-  splits, olefins, every operating-lever sensitivity (drum P, COT, recycle).
+- ILLUSTRATIVE: olefins, every operating-lever sensitivity (drum P, COT,
+  recycle). COT: the SOURCES DISAGREE on the coke sign (Gary Table 5.4: +;
+  Sawarkar Table 9: - for drum T). The lever is -, a choice; never write
+  that Gary supports it.
 - Weight yields do NOT depend on SG (the correlation has none): every AD
   dY/dSG is zero. The published Du deltas have SG terms; that disagreement
   is a property of the correlation, recorded in the docs -- do not invent an
@@ -38,9 +43,10 @@ Invariants (do not weaken them):
   which keeps coking; a drum's vapour leaves. Recorded, not tuned away; do
   not add a D -> coke path without a source for its rate.
 - drum_P / recycle levers: ILLUSTRATIVE; the only data is ONE combined move
-  (Sloan 1992 via Sawarkar Table 7: ratio 1.081, ours 1.070). It cannot
+  (Sloan 1992 via Sawarkar Table 7: ratio 1.081, ours 1.075). It cannot
   split them; do not "fit" both to it.
-- Published yield data for named residues are not reproduced (#545);
-  Sawarkar Table 3 (DeBiase & Elliott 1982) is a candidate source. 
+- Named residues (#545, coker_check.py): Gary Table 5.11 + DeBiase &
+  Elliott 1982 via Sawarkar Table 3 (themselves ESTIMATES): RMS coke 2.9,
+  gas 2.6, naphtha 4.5, gas oil 6.9 wt%. Recorded, not tuned. 
 - Tests: tests/refinery/test_coker.py (fast);
   tests/reference/coker_check.py (by hand, incl. the Du Case 2 comparison).
