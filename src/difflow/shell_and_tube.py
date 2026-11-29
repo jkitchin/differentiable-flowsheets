@@ -33,13 +33,14 @@ Contents
 
 **Verification status** is stated in ``docs`` and ``tests/test_shell_and_tube.py``.
 Short version: the Kern correlations were transcribed from memory and then
-checked against secondary sources. Kern's kerosene-crude rating (Kern 1950,
+checked against secondary sources. The bundle-diameter constants (Table 12.4)
+are checked against the book (#435). Kern's kerosene-crude rating (Kern 1950,
 Example 7.3; inputs and chart readings as transcribed by the FOSSEE Python
 notebook of Kern's Chapter 7) was reproduced, when the model was written, to within the chart-reading error:
 ``D_e``, ``a_s`` and ``G_s`` to 0.3 percent, ``j_H``
-and the shell friction factor to 3 percent, ``U_C`` to 2 percent. The bundle,
+and the shell friction factor to 3 percent, ``U_C`` to 2 percent. The
 tube-count and pitch constants marked "unverified" must still be checked
-against the book before a real design.
+against their sources before a real design.
 
 Example:
     >>> from difflow.shell_and_tube import kern_shell_side
@@ -110,8 +111,10 @@ CTP_VALUES = (0.93, 0.90, 0.85)
 LAYOUT_CL = {"square": 1.0, "triangular": 0.866}
 
 #: Coulson & Richardson Vol 6, Table 12.4: ``Db = d_o (Nt/K1)^(1/n1)`` for
-#: pitch ``1.25 d_o``; keyed ``layout -> {passes: (K1, n1)}``. **Recalled from
-#: memory of Sinnott's table; unverified**, and valid only for ``Pt = 1.25 d_o``.
+#: pitch ``1.25 d_o``; keyed ``layout -> {passes: (K1, n1)}``. Checked against
+#: Sinnott's printed Table 12.4: all 20 values agree (#435), including the
+#: square 4-pass K1 = 0.158, which is out of line with its neighbours but is
+#: what the table prints. Valid only for ``Pt = 1.25 d_o``.
 BUNDLE_CONSTANTS: dict[str, dict[int, tuple[float, float]]] = {
     "triangular": {
         1: (0.319, 2.142),
@@ -256,8 +259,8 @@ def bundle_diameter(
 ) -> Array:
     """Bundle diameter ``D_b = d_o (N_t / K_1)^(1/n_1)`` (Coulson & Richardson Vol 6, Eq. 12.3b).
 
-    ``K1`` and ``n1`` come from :data:`BUNDLE_CONSTANTS` (pitch ``1.25 d_o``,
-    **unverified, from memory**). For a non-integer number of passes the
+    ``K1`` and ``n1`` come from :data:`BUNDLE_CONSTANTS` (pitch ``1.25 d_o``;
+    Sinnott's Table 12.4, checked against the book). For a non-integer number of passes the
     constants are interpolated linearly in ``ln(passes)`` between the tabulated
     1, 2, 4, 6, 8 (a smoothing choice for gradient-based design, not a
     published correlation); outside 1 to 8 they are held at the end values.

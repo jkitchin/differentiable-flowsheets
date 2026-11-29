@@ -3525,11 +3525,11 @@ $Q=F\,Q_{cc}(UA)$, a few percent off $Q=UAF\,\mathrm{LMTD}$; it now uses the exa
   the $F=0$ warning are implemented and tested (`tests/test_shell_and_tube_gaps.py`,
   `tests/test_fouling.py`); the viscosity exponents are unverified (above). The
   Palen bundle factor for boiling CHF is **not** implemented (no sourced
-  constants), and the $K_1,n_1$ and tube-count constants remain **unverified**: a
-  pass in the issue's work compared the triangular-pitch rows with an independent
-  recollection (1 pass 0.319/2.142, 2 passes 0.249/2.207, 4 passes 0.175/2.285,
-  6 passes 0.0743/2.499, 8 passes 0.0365/2.675), which agrees, but that is memory
-  against memory, not a check against Sinnott's Table 12.4.
+  constants). The $K_1,n_1$ bundle constants are now checked against Sinnott's
+  printed Table 12.4: all 20 values agree, including the square-pitch 4-pass
+  $K_1 = 0.158$, which is out of line with its neighbours but is what the table
+  prints. The tube-count constants (CTP, CL) and the TEMA pitches remain
+  **unverified**.
 * **Recalled from memory and not verified against the books:** the Kern
   constants (0.36, 0.55 for $\mathrm{Nu}$; 0.576, 0.19 for $f_s$, a fit to Kern's chart, not
   the chart), the $D_e$ rounded constants (1.10/0.917/1.27/0.785 are checked
