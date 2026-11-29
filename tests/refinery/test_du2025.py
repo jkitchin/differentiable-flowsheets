@@ -262,3 +262,27 @@ def test_fcc_lumping_round_trip():
     np.testing.assert_allclose(fcc_outlet_yields(b, lumped), y, atol=1e-15)
     short = UnitBase("Upf3", "m10", ("s1",), outs[:4], np.ones(1), y[:4], y[:4], {}, {})
     assert not is_cracking_batch(short) and fcc_targets(short)[3] == 0.0
+
+
+_PSA_FEED = {"hydrogen": 0.85, "methane": 0.08, "ethane": 0.04, "propane": 0.03}
+
+
+def test_psa_yields_smoke():
+    from difflow_refinery.benchmarks.du2025.units import psa_mass_yields, psa_recovery_for_yield
+    p, t = psa_mass_yields(_PSA_FEED, 0.9, 0.999)
+    assert np.isfinite(p) and np.isfinite(t) and float(p + t) == pytest.approx(1.0)
+    assert float(psa_recovery_for_yield(_PSA_FEED, p, 0.999)) == pytest.approx(0.9)
+
+
+def test_psa_yields_grad_finite():
+    from difflow_refinery.benchmarks.du2025.units import psa_recovery_for_yield
+    g = jax.grad(lambda a: psa_recovery_for_yield(_PSA_FEED, a[0], a[1]))(jnp.array([0.37, 0.999]))
+    assert jnp.all(jnp.isfinite(g))
+
+
+@pytest.mark.parametrize("feed, purity, match", [(_PSA_FEED, 1.5, "purity"),
+                                                 ({"methane": 1.0}, 0.999, "no hydrogen")])
+def test_psa_yields_bad_args_raise(feed, purity, match):
+    from difflow_refinery.benchmarks.du2025.units import psa_mass_yields
+    with pytest.raises(ValueError, match=match):
+        psa_mass_yields(feed, 0.9, purity)

@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from difflow_refinery.coking import (PRODUCTS, CokerFeed, CokerParams, CokerRangeWarning,
-                                     DelayedCoker, coker_block)
+                                     DelayedCoker, coker_block, del_bianco_batch)
 
 jax.config.update("jax_enable_x64", True)
 
@@ -68,3 +68,43 @@ def test_coker_block():
     assert y.shape == (len(block.y_names),) and np.all(np.isfinite(y))
     with pytest.raises(ValueError, match="unknown coker lever"):
         coker_block(DelayedCoker(), VR, ["nope"], jit=False)
+
+
+KINETIC = CokerParams(yield_model="kinetic")
+
+
+def test_kinetic_smoke():
+    out = DelayedCoker(KINETIC).solve(VR)
+    assert all(np.isfinite(float(out[f"yield.{k}"])) for k in PRODUCTS)
+    assert "kinetic.T_reaction" in out and abs(float(out["balance.mass"])) < 1e-12
+
+
+def test_kinetic_grad_finite():
+    unit = DelayedCoker(KINETIC)
+    g = jax.grad(lambda T: unit.solve(VR, coil_outlet_T=T)["yield.coke"])(jnp.asarray(768.15))
+    assert np.isfinite(float(g))
+
+
+def test_kinetic_equals_correlation_at_base():
+    """By construction: A2 is anchored to the correlation's coke at the base temperature."""
+    a = DelayedCoker().solve(VR)["yield.coke"]
+    b = DelayedCoker(KINETIC).solve(VR)["yield.coke"]
+    assert float(b) == pytest.approx(float(a), rel=1e-12)
+
+
+def test_bad_yield_model_raises():
+    with pytest.raises(ValueError, match="yield_model"):
+        DelayedCoker(CokerParams(yield_model="nope")).solve(VR)
+    with pytest.raises(ValueError, match="yield_model"):
+        DelayedCoker().solve(VR, yield_model="nope")
+
+
+def test_kinetic_out_of_range_T_warns():
+    with pytest.warns(CokerRangeWarning, match="Del Bianco"):
+        DelayedCoker(KINETIC).solve(VR, coil_outlet_T=800.0)
+
+
+def test_del_bianco_batch_smoke():
+    out = del_bianco_batch(723.15, 30.0)
+    assert set(out) == {"VR", "I", "C", "D"}
+    assert float(sum(out.values())) == pytest.approx(1.0, abs=1e-14)

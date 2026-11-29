@@ -12,8 +12,11 @@ True
 """
 
 from difflow_refinery.coking.planning import DEFAULT_OUTPUTS, coker_block
-from difflow_refinery.coking.unit import (CCR_RANGE, PRODUCTS, CokerFeed, CokerParams,
-                                          CokerRangeWarning, DelayedCoker)
+from difflow_refinery.coking.unit import (CCR_RANGE, DEL_BIANCO, PRODUCTS, YIELD_MODELS,
+                                          CokerFeed, CokerParams, CokerRangeWarning,
+                                          DelayedCoker, del_bianco_batch, del_bianco_rates,
+                                          kinetic_base_T)
 
-__all__ = ["CCR_RANGE", "DEFAULT_OUTPUTS", "PRODUCTS", "CokerFeed", "CokerParams",
-           "CokerRangeWarning", "DelayedCoker", "coker_block"]
+__all__ = ["CCR_RANGE", "DEFAULT_OUTPUTS", "DEL_BIANCO", "PRODUCTS", "YIELD_MODELS", "CokerFeed",
+           "CokerParams", "CokerRangeWarning", "DelayedCoker", "coker_block", "del_bianco_batch",
+           "del_bianco_rates", "kinetic_base_T"]

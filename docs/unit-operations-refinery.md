@@ -3386,11 +3386,39 @@ block = coker_block(unit, CokerFeed.blend([vr, slurry]), ["feed.ccr", "drum_P", 
 - gasoline = 11.29 + 0.343 CCR;
 - gas oil = the rest.
 
-Their volume yields are written in the feed's API gravity: 186.5/(131.5 + API) and 155.5/(131.5 + API). Those two formulas fix the products' gravities, SG = SG_feed × mass yield / volume yield, so the gravities are not set separately. The constants are transcribed and have **not** been re-checked against the book in this repository; treat them as unverified until someone checks them.
+Their volume yields are written in the feed's API gravity: 186.5/(131.5 + API) and 155.5/(131.5 + API). Those two formulas fix the products' gravities, SG = SG_feed × mass yield / volume yield, so the gravities are not set separately.
+
+The constants are the book's Table 5.5, checked against the printed table (#545). The table prints "1.6 =" where it means 1.6 ×, and its Table 5.7 writes the volume factor out as 186.5/(131.5 + API). Table 5.5 also states the conditions it is based on: a coke drum at 35-45 psig, a straight-run residue, a gas oil end point of 875-925 F and a gasoline end point of 400 F. The base drum pressure is therefore 40 psig (2.76 bar g).
 
 H2S and NH3, from the gas shares of feed sulfur and nitrogen, are carved out of the C4- gas, so mass, S and N close exactly. All feed Ni + V reports to the coke. Feeds are pooled before the yield model, as the Du et al. coker mixer does (their Fig. 5). A feed CCR outside 4-30 wt% raises `CokerRangeWarning`; it is never clipped.
 
-Everything else is **illustrative**: the dry gas/LPG and diesel/heavy gas oil splits, the sulfur and nitrogen distributions, the naphtha and diesel olefins, and the sensitivities to drum pressure, coil outlet temperature and recycle ratio. Their signs follow Gary et al.: more pressure or recycle makes more coke and gas, and a hotter coil makes less coke. Their sizes are not from data. The lumped kinetic model of the upgrade path (Del Bianco et al. 1993) is not implemented.
+Three more pieces come from the same chapter:
+
+- **Dry gas share.** The dry gas is 0.623 of the C4- gas by mass, from the gas composition of Table 5.8 (H2, CO2, C1 and C2 against C3 and C4).
+- **Sulfur and nitrogen.** The distributions are Table 5.9. Sulfur goes 30 % to gas, 5 % to naphtha, 15.4 % to light gas oil, 19.6 % to heavy gas oil and 30 % to coke. Nitrogen goes 0, 1, 2, 22 and 75 %.
+- **Gas oil split.** Section 5.3 splits the gas oil into 67.3 vol% light at 30 API and 32.7 vol% heavy at about 13 API. That puts 0.648 of the gas oil's mass in the coker diesel, at an SG 0.034 below the gas oil's.
+
+The naphtha and diesel olefins and the sensitivities to drum pressure, coil outlet temperature and recycle ratio are **illustrative**. More pressure or recycle makes more coke and gas, the direction of Gary et al.'s Table 5.4. For the heater outlet temperature the two sources disagree:
+
+- Gary et al.'s Table 5.4 has coke, gas and naphtha *rise* with it, through more cracking and more recycle condensed.
+- Sawarkar et al. (Table 9) have coke *fall* with drum temperature.
+
+The lever here makes coke fall, as the kinetic model below does. That direction is a choice between sources, not settled by them. The sizes of the lever sensitivities are not from data, except that the kinetic model replaces the coil-temperature sensitivity of the coke.
+
+**Kinetic yield model (#546).** `CokerParams(yield_model="kinetic")` takes the coke from the lumped thermal-cracking scheme of Del Bianco et al. (*Fuel* 72 (1993) 75). They fitted it to batch cracking of Belaym vacuum residue (CCR 20.8 wt%) at 410-470 C.
+
+- **Scheme.** VR → D (k1), VR → I (k2) and I → C (k3): distillate (gas included), a coke-forming intermediate, and coke. The Arrhenius parameters are their Table 3: ln A = 31.973, 25.808 and 40.921 1/min; E = 49.4, 41.4 and 63.9 kcal/mol (`DEL_BIANCO`).
+- **Long-time limit.** A coke drum holds its liquid for hours: cycles are 12-24 h (Sawarkar et al., *Can. J. Chem. Eng.* 85 (2007) 1, Table 6), against 1/k3 of 10-20 min at drum temperature. So the scheme runs to its long-time limit. All the residue converts, k3 drops out, and the coke yield is the selectivity k2/(k1 + k2). `del_bianco_batch(T, t)` is the full time course.
+- **Other feeds.** Del Bianco's constants are for one residue. For any other, A2 is multiplied by the correlation's coke odds relative to Belaym's: odds(1.6 CCR)/odds(1.6 × 20.8). At the base reaction temperature the kinetic coke therefore equals the correlation's for every CCR. That temperature is where the two sources agree on Belaym residue: 736.0 K (462.9 C, `kinetic_base_T()`), inside Del Bianco's range.
+- **Temperature lever.** The coil outlet temperature moves the reaction temperature one for one, which is an illustrative coupling. Because E1 > E2, a hotter drum makes less coke, the direction Sawarkar et al. give (Table 9). Gary et al.'s Table 5.4 gives the opposite for heater outlet temperature, and so do Del Bianco's own closed-batch data at 120 min (coke 24.6, 39.0 and 40.0 % at 430, 450 and 470 C). Only the open-drum argument in check 2 below favours the kinetic sign. d ln(coke)/dT is -0.0068, -0.0056 and -0.0045 per K at 5, 15 and 25 wt% CCR, against the correlation's illustrative -0.0020. The base is 7 K below the top of Del Bianco's data, so a hotter coil soon extrapolates, and `CokerRangeWarning` says so.
+- **What it does not change.** Gas, naphtha, and the pressure and recycle levers are as in the correlation model. Del Bianco has no gas lump, a gap Sawarkar et al. point out. Neither source separates pressure from recycle.
+
+`tests/reference/coker_check.py` checks four things:
+
+1. **Rate constants.** The Arrhenius parameters reproduce Table 3's rate constants within 2 %, the printed precision.
+2. **Batch data.** Against the 24 timed runs of Table 2, the batch scheme has an RMS error of 2.5 wt% on coke and 3.4 wt% on distillate. The long-time limit is low at 450-470 C: 35.5 and 32.1 % against 39.0 and 40.0 % measured at 120 min. The measured distillate falls after its peak (68 → 60 %), so in the closed batch it keeps making coke, a path the scheme lacks. In a drum the distillate leaves as vapour, which is the argument for using the limit. It is an argument, not a measurement. The pressure effect works through the same mechanism: Sawarkar et al. write that higher pressure holds more liquid in the drum for conversion.
+3. **Pressure and recycle.** The one data point for these levers is Sloan et al. (1992), quoted by Sawarkar et al. (Table 7): on a 20.5 wt% CCR feed, 0.2 → 0.1 MPa drum pressure with 10 → 5 % recycle takes coke from 32.1 to 29.7 wt%, a ratio of 1.081. The illustrative levers give 1.075 for that combined move, reading the pressures as gauge. One combined point cannot separate the two levers, so both stay illustrative. In absolute terms the correlation gives 32.8 → 30.5 wt% on that feed, against Sloan's 32.1 → 29.7.
+4. **Base point.** At the base the kinetic model reproduces the correlation over 5-25 wt% CCR, and the mass balance closes.
 
 **Against the Du et al. (2025) cokers.** Case 2 of the benchmark has two delta-base delayed cokers, `Upd0` and `Upd1`: the paper's Table 5 units. Their outlets were identified from the published delta vectors. One outlet moves by +0.0156 per wt% CCR, which is coke; another by +0.0035 per wt% S, which is H2S. At the published base feeds (SG 1.01 / 0.997, S 3.0 / 1.0 wt%, CCR 19.5 / 18.0), `tests/reference/coker_check.py` prints:
 
@@ -3412,7 +3440,26 @@ Signs of the AD sensitivities against the published `delta / Del` agree on 6 of 
 
 These are recorded as found. An SG term would need a source, and none is implemented.
 
-Tests: `tests/refinery/test_coker.py` (fast) and `tests/reference/coker_check.py` (by hand). The by-hand file covers balances over 5-25 wt% CCR, the coke-vs-CCR line, finite-difference gradients and the comparison above. Published yields for named residues are not reproduced: none were at hand. Example: `examples/81_refinery_delayed_coker.ipynb`.
+Tests: `tests/refinery/test_coker.py` (fast) and `tests/reference/coker_check.py` (by hand). The by-hand file covers balances over 5-25 wt% CCR, the coke-vs-CCR line, finite-difference gradients, the comparison above and the kinetic-model checks. Example: `examples/81_refinery_delayed_coker.ipynb`.
+
+**Against published yields for named residues (#545).** Seven residues were compared on the correlation alone, from their CCR and API:
+
+- Gary et al.'s Table 5.11 (Arabian Medium vacuum residue, delayed coking);
+- the six residues of DeBiase & Elliott (1982), quoted by Sawarkar et al. (Table 3). Those yields are themselves "estimated at constant recycle ratio and pressure", not plant measurements.
+
+| Residue | CCR | gas (C4-) | naphtha | gas oil | coke |
+|---|---|---|---|---|---|
+| Arabian Medium VR | 23.3 | 11.2 / 9.3 | 19.3 / 10.0 | 32.3 / 46.7 | 37.3 / 34.0 |
+| Brega | 14.6 | 9.9 / 7.0 | 16.3 / 18.6 | 50.4 / 52.4 | 23.4 / 22.0 |
+| Orinoco | 23.3 | 11.2 / 16.3 | 19.3 / 16.2 | 32.3 / 29.6 | 37.3 / 37.9 |
+| Alaskan North Slope | 16.1 | 10.1 / 11.3 | 16.8 / 14.6 | 47.3 / 47.6 | 25.8 / 26.5 |
+| Maya | 25.5 | 11.5 / 13.2 | 20.0 / 19.3 | 27.7 / 29.2 | 40.8 / 38.3 |
+| Light Arabian | 15.4 | 10.0 / 11.1 | 16.6 / 16.1 | 48.8 / 45.8 | 24.6 / 27.0 |
+| Heavy Arabian | 24.2 | 11.3 / 13.2 | 19.6 / 13.5 | 30.4 / 40.4 | 38.7 / 33.0 |
+
+Each entry is difflow / published, in wt%. The RMS errors are 2.9 wt% on coke, 2.6 on gas, 4.5 on naphtha and 6.9 on gas oil. The largest misses are naphtha and gas oil on the two heaviest Arabian residues. Gary et al.'s own example uses a 900 F recycle cut point, and Sawarkar's naphtha ends at 193 C, against Table 5.5's 400 F (204 C). The book itself says the correlations are "sufficiently accurate for primary economic evaluation studies", and that a design needs pilot-plant yields.
+
+**An SG term (#545).** The Du et al. comparison above wants weight yields that depend on gravity. Gary et al. give API-based yields only for two named crudes: East Texas (Table 5.6) and Wilmington (Table 5.7). Their naphtha and gas rise with SG, but they are crude-specific, and the book limits them to feeds below 18 API. No general SG term is sourced, so none is added.
 
 (refinery-szorb)=
 ## FCC gasoline desulfurization (S Zorb)
@@ -4822,9 +4869,30 @@ The sulfur signs agree. The magnitudes do not: the published values are 40-60x s
 - **CCR reformer (`Upf14`):** forward-only, never jitted, and about 1 min per solve, so a calibration needs hours. Its `NaphthaFeed` also needs a PIONA that the benchmark reduces to N+2A (Q5).
 - **Hydrocracker (`Upf7`):** reverse-only, about 80 s and 6 GB per gradient. Not run.
 - **Naphtha hydrotreater (`Upf17`) and jet hydrotreater (`Upd2`):** the same `Hydrotreater`. Not run, given the gas-oil result above.
-- **H2 PSA (`Upf11`):** the benchmark gives no composition for its feed, so two yields cannot identify its knobs.
+- **H2 PSA (`Upf11`):** kept as a fixed-yield block (#542). See "The hydrogen PSA (`Upf11`)" below.
 - **Crude and vacuum units:** covered by the reconstructed assays (#532) and the swing-cut generators (#531).
 - **`Upd3` and `Upd4`:** no difflow unit yet (#534, #535).
+
+**The hydrogen PSA (`Upf11`, #542).** The routing identifies it.
+
+- **Feeds.** Each of its three batches takes one gas. `m32` takes the reformer's gas (`Upf14` → `s238`), through the splitter `Usplit4`, which also supplies the H2 co-feeds of `Upd0`, `Upd1` and `Upd2`. `m33` takes the VGO hydrotreater's gas (`Upf18`), and `m34` the hydrocracker's (`Upf7`).
+- **Product.** Its 37.1 % outlet (`s199`) joins the purchased raw material `s11`, the costliest raw material in the benchmark, on the header `Umix24`. That header supplies the H2 co-feeds of the hydrocracker, the VGO and naphtha hydrotreaters and S Zorb.
+- **Tail gas.** Its 59.6 % outlet (`s71`) joins the gas-fractionation and S Zorb gases in the fuel-gas mixer.
+
+That is a hydrogen PSA: H2 product to the high-pressure header, tail gas to fuel. As with the rest of the table below, this means consistent with the data, not proven by it.
+
+The benchmark gives no feed composition, and its yields are the same for all three feeds. For `m32` a composition was assumed: difflow's CCR reformer net gas on the reformer's test naphtha, which is 85.5 mol% H2 but only 19.1 wt% H2. Under `hydrogen.PSA`, a product of 37.1 wt% of the feed cannot come from 19.1 wt% of H2 at high purity. The product's impurities must make up the mass. `du2025.units.psa_recovery_for_yield` gives the recovery the published yield needs:
+
+| Product purity (mol% H2) | Recovery needed |
+|---|---|
+| 99.9 | 1.90 (impossible) |
+| 99 | 1.56 (impossible) |
+| 95 | 0.84 |
+| 90 | 0.52 |
+
+At recovery 1, the highest purity the yield allows is 96.3 mol% if the product's impurity has the feed's impurity mix (the `hydrogen.PSA` convention), and 89.4 mol% if it is methane, which a PSA passes before heavier gases. Both are far below difflow's default PSA purity (99.9 mol%, illustrative). For any impurity mix, the yield needs a feed of at least 82 mol% H2 at 99.9 mol% purity with methane as the only impurity, and 88 mol% with C1:C2:C3 at 2:1:1. Yet the benchmark applies the same yield to the hydrotreater and hydrocracker gases as to the reformer's.
+
+So the yields do not identify a recovery and a purity. With a normal product purity they are not a PSA's yields at all on difflow's reformer gas. `Upf11` is therefore kept as a fixed-yield block (`du2025.units.FIXED_YIELD_UNITS`). The benchmark's other 3.3 % is not accounted for, and becomes the block's explicit loss. `psa_mass_yields` and `psa_recovery_for_yield` remain for a case that does give a feed composition. The by-hand check is `tests/reference/du2025_psa_check.py`.
 
 ### Fixed-yield blocks and which units to model next (#537)
 
@@ -4883,7 +4951,7 @@ The published solution stores 14 of its 485 fixed properties, all specific gravi
 | `Upf5`, `Upf6` | SG 0.58 LPG in; ~28 % C4 cut to `Upf10` | gas fractionation (consistent) |
 | `Upf10` | the C4 cut in; 95 % to one product | MTBE / C4 (consistent) |
 | `Upf1` | 3 feed batches, 8 outlets; its feed gravity is untraced (free) | delayed coker (plausible; not confirmed); difflow model: {ref}`Delayed coking <refinery-coker>` |
-| `Upf11` | one feed, two outlets, the second a capacity-controlled output | H2 PSA (not confirmed) |
+| `Upf11` | three gas feeds (reformer gas via the H2 splitter, VGO-HT gas, hydrocracker gas); 37 % to the H2 header with purchased `s11`, 60 % to fuel gas | H2 PSA (consistent; its yields are not a high-purity PSA's, #542) |
 | `Upd3` | delta-base on SG and Conradson carbon (`Q21`) about a base of SG 1.01 / CCR 18.7; two outlets near 50/50; idle at the optimum | residue unit: coker or deasphalter (#532) |
 | `Upf0`, `Upf2`, `Upf8`, `Upf9`, `Upf15`, `Upf16` | light-ends and small units | unidentified |
 

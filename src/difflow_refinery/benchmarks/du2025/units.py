@@ -161,13 +161,16 @@ def fcc_outlet_yields(base, lumped) -> np.ndarray:
 # Fixed-yield blocks (#537)                                                    #
 # --------------------------------------------------------------------------- #
 
-#: The benchmark units #537 keeps as fixed-yield blocks, and what they are
+#: The benchmark units kept as fixed-yield blocks, and what they are
 #: (identified from the data in #530/#532: routing, yields, fixed products).
+#: #537 added the first six; ``Upf11`` joined in #542 (a PSA whose published
+#: yields no difflow PSA reaches at a normal purity; see :func:`psa_recovery_for_yield`).
 FIXED_YIELD_UNITS = {"Upf19": "solvent deasphalter",
                      "Upf12": "aromatics extraction (purchased feed)",
                      "Upf13": "aromatics extraction (reformate)",
                      "Upf5": "gas fractionation", "Upf6": "gas fractionation",
-                     "Upf10": "MTBE / C4"}
+                     "Upf10": "MTBE / C4",
+                     "Upf11": "hydrogen PSA"}
 
 #: Benchmark property index -> the difflow name a downstream unit reads
 #: (:mod:`difflow_refinery.blending` keys, plus S_wt/CCR_wt/NiV_wppm/N_wppm).
@@ -175,6 +178,97 @@ FIXED_YIELD_UNITS = {"Upf19": "solvent deasphalter",
 BENCHMARK_KEYS = {"Q168": "SG", "Q0": "S_wt", "Q2": "RON", "Q4": "MON",
                   "Q51": "olefins_vol", "Q11": "aromatics_vol", "Q13": "benzene_vol",
                   "Q21": "CCR_wt", "Q25": "NiV_wppm", "Q18": "N_wppm"}
+
+
+# --------------------------------------------------------------------------- #
+# Hydrogen PSA, Upf11 (#542)                                                   #
+# --------------------------------------------------------------------------- #
+
+#: ``Upf11``'s streams, identified from the routing (#542; checked by hand in
+#: ``tests/reference/du2025_psa_check.py``). Each batch has one feed and the
+#: same two yields: product 0.3714, tail gas 0.5957 (0.033 is not accounted for).
+PSA_UNIT = "Upf11"
+PSA_OUTLETS = {"product": "s199", "tail_gas": "s71"}
+PSA_FEEDS = {"m32": "s244",   # reformer gas (Upf14 -> s238 -> H2 splitter Usplit4)
+             "m33": "s214",   # VGO hydrotreater (Upf18) gas
+             "m34": "s131"}   # hydrocracker (Upf7) gas
+
+
+def _psa_terms(feed, purity):
+    from difflow_refinery.hydrogen.network import H2, MW, gas_vector
+    F = gas_vector(feed)
+    y = jnp.asarray(purity, dtype=float)
+    imp = F.at[H2].set(0.0)
+    m_imp = (imp @ MW) / jnp.maximum(jnp.sum(imp), 1e-300)
+    # product kg per mol of H2 in it; its impurity has the feed's impurity mix
+    # (the convention of hydrogen.PSA on a header)
+    per_h2 = MW[H2] + (1.0 - y) / y * m_imp
+    return F[H2], F @ MW, per_h2
+
+
+def _check_psa_args(feed, purity):
+    from difflow_refinery.hydrogen.network import H2, gas_vector
+    try:
+        y, h = float(purity), float(gas_vector(feed)[H2])
+    except Exception:   # traced: nothing to check
+        return
+    if not 0.0 < y <= 1.0:
+        raise ValueError(f"purity is a mole fraction in (0, 1], got {y}")
+    if not h > 0.0:
+        raise ValueError("the PSA feed carries no hydrogen")
+
+
+def psa_mass_yields(feed, recovery, purity):
+    """Mass yields of a :class:`~difflow_refinery.hydrogen.PSA` on one feed gas.
+
+    The product carries ``recovery`` of the feed H2 at mole fraction
+    ``purity``, with the feed's impurity mix; the tail gas is the rest, so
+    the two yields sum to 1.
+
+    Args:
+        feed: Feed flows on :data:`~difflow_refinery.hydrogen.HEADER_GASES`
+            (``{gas: mol/s}`` or an array); only the composition matters.
+        recovery: H2 recovery to product (fraction).
+        purity: Product H2 mole fraction.
+
+    Returns:
+        ``(product, tail_gas)`` mass yields (kg per kg of feed).
+
+    Raises:
+        ValueError: If ``purity`` is outside (0, 1] or the feed has no H2
+            (concrete arguments only).
+
+    Example:
+        >>> psa_mass_yields({"hydrogen": 0.9, "methane": 0.1}, 0.9, 0.999)  # doctest: +SKIP
+    """
+    _check_psa_args(feed, purity)
+    h2, mass, per_h2 = _psa_terms(feed, purity)
+    product = jnp.asarray(recovery, dtype=float) * h2 * per_h2 / mass
+    return product, 1.0 - product
+
+
+def psa_recovery_for_yield(feed, product_yield, purity):
+    """The H2 recovery at which :func:`psa_mass_yields` gives ``product_yield``.
+
+    Closed form: with a feed composition and a purity assumed, the product's
+    mass yield fixes the recovery (two yields, one of them by difference,
+    identify one knob). A result above 1 means no PSA reaches that yield at
+    that purity on that feed; it is returned, not clipped.
+
+    Args:
+        feed: Feed flows on :data:`~difflow_refinery.hydrogen.HEADER_GASES`.
+        product_yield: Product mass yield (kg per kg of feed).
+        purity: Assumed product H2 mole fraction.
+
+    Returns:
+        The recovery (fraction; > 1 is infeasible).
+
+    Raises:
+        ValueError: As :func:`psa_mass_yields`.
+    """
+    _check_psa_args(feed, purity)
+    h2, mass, per_h2 = _psa_terms(feed, purity)
+    return jnp.asarray(product_yield, dtype=float) * mass / (h2 * per_h2)
 
 
 def fixed_yield_block(data, unit: str, batch: str | None = None, *, named: bool = True):
