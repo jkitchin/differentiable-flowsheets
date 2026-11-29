@@ -4822,9 +4822,30 @@ The sulfur signs agree. The magnitudes do not: the published values are 40-60x s
 - **CCR reformer (`Upf14`):** forward-only, never jitted, and about 1 min per solve, so a calibration needs hours. Its `NaphthaFeed` also needs a PIONA that the benchmark reduces to N+2A (Q5).
 - **Hydrocracker (`Upf7`):** reverse-only, about 80 s and 6 GB per gradient. Not run.
 - **Naphtha hydrotreater (`Upf17`) and jet hydrotreater (`Upd2`):** the same `Hydrotreater`. Not run, given the gas-oil result above.
-- **H2 PSA (`Upf11`):** the benchmark gives no composition for its feed, so two yields cannot identify its knobs.
+- **H2 PSA (`Upf11`):** kept as a fixed-yield block (#542). See "The hydrogen PSA (`Upf11`)" below.
 - **Crude and vacuum units:** covered by the reconstructed assays (#532) and the swing-cut generators (#531).
 - **`Upd3` and `Upd4`:** no difflow unit yet (#534, #535).
+
+**The hydrogen PSA (`Upf11`, #542).** The routing identifies it.
+
+- **Feeds.** Each of its three batches takes one gas. `m32` takes the reformer's gas (`Upf14` → `s238`), through the splitter `Usplit4`, which also supplies the H2 co-feeds of `Upd0`, `Upd1` and `Upd2`. `m33` takes the VGO hydrotreater's gas (`Upf18`), and `m34` the hydrocracker's (`Upf7`).
+- **Product.** Its 37.1 % outlet (`s199`) joins the purchased raw material `s11`, the costliest raw material in the benchmark, on the header `Umix24`. That header supplies the H2 co-feeds of the hydrocracker, the VGO and naphtha hydrotreaters and S Zorb.
+- **Tail gas.** Its 59.6 % outlet (`s71`) joins the gas-fractionation and S Zorb gases in the fuel-gas mixer.
+
+That is a hydrogen PSA: H2 product to the high-pressure header, tail gas to fuel. As with the rest of the table below, this means consistent with the data, not proven by it.
+
+The benchmark gives no feed composition, and its yields are the same for all three feeds. For `m32` a composition was assumed: difflow's CCR reformer net gas on the reformer's test naphtha, which is 85.5 mol% H2 but only 19.1 wt% H2. Under `hydrogen.PSA`, a product of 37.1 wt% of the feed cannot come from 19.1 wt% of H2 at high purity. The product's impurities must make up the mass. `du2025.units.psa_recovery_for_yield` gives the recovery the published yield needs:
+
+| Product purity (mol% H2) | Recovery needed |
+|---|---|
+| 99.9 | 1.90 (impossible) |
+| 99 | 1.56 (impossible) |
+| 95 | 0.84 |
+| 90 | 0.52 |
+
+At recovery 1, the highest purity the yield allows is 96.3 mol% if the product's impurity has the feed's impurity mix (the `hydrogen.PSA` convention), and 89.4 mol% if it is methane, which a PSA passes before heavier gases. Both are far below difflow's default PSA purity (99.9 mol%, illustrative). For any impurity mix, the yield needs a feed of at least 82 mol% H2 at 99.9 mol% purity with methane as the only impurity, and 88 mol% with C1:C2:C3 at 2:1:1. Yet the benchmark applies the same yield to the hydrotreater and hydrocracker gases as to the reformer's.
+
+So the yields do not identify a recovery and a purity. With a normal product purity they are not a PSA's yields at all on difflow's reformer gas. `Upf11` is therefore kept as a fixed-yield block (`du2025.units.FIXED_YIELD_UNITS`). The benchmark's other 3.3 % is not accounted for, and becomes the block's explicit loss. `psa_mass_yields` and `psa_recovery_for_yield` remain for a case that does give a feed composition. The by-hand check is `tests/reference/du2025_psa_check.py`.
 
 ### Fixed-yield blocks and which units to model next (#537)
 
@@ -4883,7 +4904,7 @@ The published solution stores 14 of its 485 fixed properties, all specific gravi
 | `Upf5`, `Upf6` | SG 0.58 LPG in; ~28 % C4 cut to `Upf10` | gas fractionation (consistent) |
 | `Upf10` | the C4 cut in; 95 % to one product | MTBE / C4 (consistent) |
 | `Upf1` | 3 feed batches, 8 outlets; its feed gravity is untraced (free) | delayed coker (plausible; not confirmed); difflow model: {ref}`Delayed coking <refinery-coker>` |
-| `Upf11` | one feed, two outlets, the second a capacity-controlled output | H2 PSA (not confirmed) |
+| `Upf11` | three gas feeds (reformer gas via the H2 splitter, VGO-HT gas, hydrocracker gas); 37 % to the H2 header with purchased `s11`, 60 % to fuel gas | H2 PSA (consistent; its yields are not a high-purity PSA's, #542) |
 | `Upd3` | delta-base on SG and Conradson carbon (`Q21`) about a base of SG 1.01 / CCR 18.7; two outlets near 50/50; idle at the optimum | residue unit: coker or deasphalter (#532) |
 | `Upf0`, `Upf2`, `Upf8`, `Upf9`, `Upf15`, `Upf16` | light-ends and small units | unidentified |
 

@@ -94,3 +94,17 @@ not a palette operation.
   SDA; only the ARU warrants a mechanistic model (docs). Local, one optimum.
 - The GDX stores 14 FIXED SPG levels at 0.01 (vars in no equation: GAMS's
   initial level). Our model uses FQ0 constants; do not read those levels.
+
+### Hydrogen PSA, Upf11 (#542)
+
+- Identified from the ROUTING (feeds: reformer gas via Usplit4, Upf18 and
+  Upf7 gas; product -> H2 header Umix24 with purchased s11; tail -> fuel
+  gas). "Consistent", not proven; `tests/reference/du2025_psa_check.py`.
+- Kept as a FIXED-YIELD block (`FIXED_YIELD_UNITS`). On difflow's CCR net
+  gas (85.5 mol% / 19.1 wt% H2) the published 37.1 wt% product needs
+  recovery 1.90 at 99.9 mol%; at recovery 1 the purity is at most 96.3 mol%
+  (feed impurity mix) or 89.4 (methane). Do not "calibrate" it by assuming
+  a feed rich enough to fit: that is choosing the answer.
+- `psa_mass_yields` / `psa_recovery_for_yield` follow `hydrogen.PSA`'s
+  convention (product impurity = the feed's impurity mix); a recovery > 1
+  is returned, never clipped.
