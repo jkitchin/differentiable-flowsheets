@@ -3390,7 +3390,22 @@ Their volume yields are written in the feed's API gravity: 186.5/(131.5 + API) a
 
 H2S and NH3, from the gas shares of feed sulfur and nitrogen, are carved out of the C4- gas, so mass, S and N close exactly. All feed Ni + V reports to the coke. Feeds are pooled before the yield model, as the Du et al. coker mixer does (their Fig. 5). A feed CCR outside 4-30 wt% raises `CokerRangeWarning`; it is never clipped.
 
-Everything else is **illustrative**: the dry gas/LPG and diesel/heavy gas oil splits, the sulfur and nitrogen distributions, the naphtha and diesel olefins, and the sensitivities to drum pressure, coil outlet temperature and recycle ratio. Their signs follow Gary et al.: more pressure or recycle makes more coke and gas, and a hotter coil makes less coke. Their sizes are not from data. The lumped kinetic model of the upgrade path (Del Bianco et al. 1993) is not implemented.
+Everything else is **illustrative**: the dry gas/LPG and diesel/heavy gas oil splits, the sulfur and nitrogen distributions, the naphtha and diesel olefins, and the sensitivities to drum pressure, coil outlet temperature and recycle ratio. Their signs follow Gary et al.: more pressure or recycle makes more coke and gas, and a hotter coil makes less coke. Their sizes are not from data, except that the kinetic model below replaces the coil-temperature sensitivity of the coke.
+
+**Kinetic yield model (#546).** `CokerParams(yield_model="kinetic")` takes the coke from the lumped thermal-cracking scheme of Del Bianco et al. (*Fuel* 72 (1993) 75). They fitted it to batch cracking of Belaym vacuum residue (CCR 20.8 wt%) at 410-470 C.
+
+- **Scheme.** VR → D (k1), VR → I (k2) and I → C (k3): distillate (gas included), a coke-forming intermediate, and coke. The Arrhenius parameters are their Table 3: ln A = 31.973, 25.808 and 40.921 1/min; E = 49.4, 41.4 and 63.9 kcal/mol (`DEL_BIANCO`).
+- **Long-time limit.** A coke drum holds its liquid for hours: cycles are 12-24 h (Sawarkar et al., *Can. J. Chem. Eng.* 85 (2007) 1, Table 6), against 1/k3 of 10-20 min at drum temperature. So the scheme runs to its long-time limit. All the residue converts, k3 drops out, and the coke yield is the selectivity k2/(k1 + k2). `del_bianco_batch(T, t)` is the full time course.
+- **Other feeds.** Del Bianco's constants are for one residue. For any other, A2 is multiplied by the correlation's coke odds relative to Belaym's: odds(1.6 CCR)/odds(1.6 × 20.8). At the base reaction temperature the kinetic coke therefore equals the correlation's for every CCR. That temperature is where the two sources agree on Belaym residue: 736.0 K (462.9 C, `kinetic_base_T()`), inside Del Bianco's range.
+- **Temperature lever.** The coil outlet temperature moves the reaction temperature one for one, which is an illustrative coupling. Because E1 > E2, a hotter drum makes less coke, the direction Sawarkar et al. give (Table 9). d ln(coke)/dT is -0.0068, -0.0056 and -0.0045 per K at 5, 15 and 25 wt% CCR, against the correlation's illustrative -0.0020. The base is 7 K below the top of Del Bianco's data, so a hotter coil soon extrapolates, and `CokerRangeWarning` says so.
+- **What it does not change.** Gas, naphtha, and the pressure and recycle levers are as in the correlation model. Del Bianco has no gas lump, a gap Sawarkar et al. point out. Neither source separates pressure from recycle.
+
+`tests/reference/coker_check.py` checks four things:
+
+1. **Rate constants.** The Arrhenius parameters reproduce Table 3's rate constants within 2 %, the printed precision.
+2. **Batch data.** Against the 24 timed runs of Table 2, the batch scheme has an RMS error of 2.5 wt% on coke and 3.4 wt% on distillate. The long-time limit is low at 450-470 C: 35.5 and 32.1 % against 39.0 and 40.0 % measured at 120 min. The measured distillate falls after its peak (68 → 60 %), so in the closed batch it keeps making coke, a path the scheme lacks. In a drum the distillate leaves as vapour, which is the argument for using the limit. It is an argument, not a measurement. The pressure effect works through the same mechanism: Sawarkar et al. write that higher pressure holds more liquid in the drum for conversion.
+3. **Pressure and recycle.** The one data point for these levers is Sloan et al. (1992), quoted by Sawarkar et al. (Table 7): on a 20.5 wt% CCR feed, 0.2 → 0.1 MPa drum pressure with 10 → 5 % recycle takes coke from 32.1 to 29.7 wt%, a ratio of 1.081. The illustrative levers give 1.070 for that combined move, reading the pressures as gauge. One combined point cannot separate the two levers, so both stay illustrative. At that feed the correlation's coke is about 3 wt% above Sloan's, in absolute terms.
+4. **Base point.** At the base the kinetic model reproduces the correlation over 5-25 wt% CCR, and the mass balance closes.
 
 **Against the Du et al. (2025) cokers.** Case 2 of the benchmark has two delta-base delayed cokers, `Upd0` and `Upd1`: the paper's Table 5 units. Their outlets were identified from the published delta vectors. One outlet moves by +0.0156 per wt% CCR, which is coke; another by +0.0035 per wt% S, which is H2S. At the published base feeds (SG 1.01 / 0.997, S 3.0 / 1.0 wt%, CCR 19.5 / 18.0), `tests/reference/coker_check.py` prints:
 
@@ -3412,7 +3427,7 @@ Signs of the AD sensitivities against the published `delta / Del` agree on 6 of 
 
 These are recorded as found. An SG term would need a source, and none is implemented.
 
-Tests: `tests/refinery/test_coker.py` (fast) and `tests/reference/coker_check.py` (by hand). The by-hand file covers balances over 5-25 wt% CCR, the coke-vs-CCR line, finite-difference gradients and the comparison above. Published yields for named residues are not reproduced: none were at hand. Example: `examples/81_refinery_delayed_coker.ipynb`.
+Tests: `tests/refinery/test_coker.py` (fast) and `tests/reference/coker_check.py` (by hand). The by-hand file covers balances over 5-25 wt% CCR, the coke-vs-CCR line, finite-difference gradients, the comparison above and the kinetic-model checks. Published yields for named residues are not reproduced: none were at hand. Example: `examples/81_refinery_delayed_coker.ipynb`.
 
 (refinery-szorb)=
 ## FCC gasoline desulfurization (S Zorb)

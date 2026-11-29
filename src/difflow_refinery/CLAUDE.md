@@ -194,7 +194,8 @@ agrees with constant at phi 0/1 -- tested); the slope from the neighbours is a
 guess, worst where a swing feeds a non-adjacent product.
 
 Delayed coker (#534, `difflow_refinery.coking`, a library): Gary-Handwerk CCR
-correlations, pooled feeds, `coker_block`; see `coking/CLAUDE.md`.
+correlations, pooled feeds, `coker_block`; opt-in Del Bianco kinetic coke
+(#546, `yield_model="kinetic"`); see `coking/CLAUDE.md`.
 
 S Zorb gasoline desulfurizer (#535, `difflow_refinery.desulfurization`, a
 library; all constants ILLUSTRATIVE): see `desulfurization/CLAUDE.md`.
