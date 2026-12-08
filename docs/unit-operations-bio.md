@@ -321,8 +321,17 @@ tau = residence_time(D)  # 5 h
 D_opt = optimal_dilution_rate({"mu_max": 0.4, "K_s": 0.5, "S_f": 50.0})
 ```
 
-The washout dilution rate is a method of the reactor,
-`ContinuousBioreactor.washout_dilution_rate()`.
+`optimal_dilution_rate` is the closed form for single-substrate Monod with
+no death or maintenance. When `kinetic_fn` carries any other limitation
+(dissolved O2, a second substrate, inhibition), that value can sit above the
+washout wall and have no steady state. The reactor's own methods use its
+`kinetic_fn`, `k_d`, `m_s` and `Y_xs` (kinetics of the form `mu(S, params)`):
+
+```python
+reactor = ContinuousBioreactor(params)
+D_crit = reactor.washout_dilution_rate(S_f=10.0)   # mu(S_f) - k_d
+D_opt = reactor.optimal_dilution_rate(S_f=10.0)    # maximizes D*X
+```
 
 ```python
 ```

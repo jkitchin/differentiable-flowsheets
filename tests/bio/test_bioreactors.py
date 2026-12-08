@@ -59,3 +59,37 @@ def test_product_inhibition_gets_product_not_cells():
     arity = get_kinetic_arity(product_inhibition_kinetics)
     mu = call_kinetics(product_inhibition_kinetics, arity, S, X, P, params)
     assert float(mu) == pytest.approx(float(product_inhibition_kinetics(S, P, params)))
+
+
+def _o2_limited_chemostat():
+    def dual_monod(S, params):
+        p = params
+        return (p["mu_max"] * S / (p["K_s"] + S)
+                * p["O"] / (p["K_o"] + p["O"]))
+    return ContinuousBioreactor(BioreactorParams(
+        V=1.0, Y_xs=0.5, kinetic_fn=dual_monod,
+        kinetic_params={"mu_max": 0.7, "K_s": 0.02, "O": 7.8, "K_o": 0.5},
+    ))
+
+
+def test_reactor_optimal_dilution_rate_runs_and_grad_finite():
+    r = _chemostat()
+    assert jnp.isfinite(r.optimal_dilution_rate(40.0))
+    assert jnp.isfinite(r.washout_dilution_rate(40.0))
+    assert jnp.isfinite(jax.grad(r.optimal_dilution_rate)(40.0))
+
+
+def test_reactor_optimal_dilution_rate_below_o2_limited_wall():
+    """Regression: the closed-form Monod D_opt ignored kinetic_fn and sat
+    above the washout wall of an O2-limited reactor (no steady state)."""
+    r = _o2_limited_chemostat()
+    assert r.optimal_dilution_rate(10.0) < r.washout_dilution_rate(10.0)
+
+
+def test_reactor_optimal_dilution_rate_rejects_x_or_p_kinetics():
+    r = ContinuousBioreactor(BioreactorParams(
+        V=1.0, Y_xs=0.5, kinetic_fn=product_inhibition_kinetics,
+        kinetic_params={"mu_max": 0.5, "K_s": 0.1, "P_max": 50.0, "n": 1.0},
+    ))
+    with pytest.raises(NotImplementedError):
+        r.optimal_dilution_rate(10.0)

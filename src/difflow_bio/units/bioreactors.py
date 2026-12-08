@@ -451,17 +451,113 @@ class ContinuousBioreactor:
 
         return outlet, info
 
-    def washout_dilution_rate(self) -> Array:
-        """Calculate critical dilution rate for washout.
+    def _mu_of_S(self, S: Array) -> Array:
+        """Growth rate as a function of substrate alone (sterile feed).
 
-        At washout, D_crit = μ_max - k_d
-
-        Returns:
-            Critical dilution rate (1/h)
+        Only kinetics that depend on S alone (``mu(S, params)``) reduce to
+        this; whatever else limits growth (dissolved O2, a second substrate,
+        temperature) is whatever ``kinetic_fn`` reads from its params.
         """
         p = self.params
-        mu_max = p.kinetic_params.get("mu_max", 1.0)
-        return jnp.asarray(mu_max) - jnp.asarray(p.k_d)
+        if p._kinetic_arity != 1:
+            raise NotImplementedError(
+                "washout/optimal dilution rate need kinetics of the form "
+                "mu(S, params); this kinetic_fn also depends on X or P "
+                f"(arity {p._kinetic_arity}). Scan D with the reactor instead."
+            )
+        return p.kinetic_fn(S, p.kinetic_params)
+
+    def washout_dilution_rate(self, S_f: float | Array) -> Array:
+        """Critical dilution rate for washout, from the reactor's own kinetics.
+
+        At washout X -> 0 and S -> S_f, so D_crit = mu(S_f) - k_d, with mu
+        evaluated by ``kinetic_fn``. Every limitation the kinetics carry
+        (for example an O2 term O/(K_o + O)) lowers the wall accordingly.
+
+        Args:
+            S_f: Feed substrate concentration (g/L).
+
+        Returns:
+            Critical dilution rate (1/h).
+
+        Example:
+            >>> D_crit = reactor.washout_dilution_rate(S_f=10.0)
+        """
+        S_f = jnp.asarray(S_f, dtype=float)
+        return self._mu_of_S(S_f) - jnp.asarray(self.params.k_d)
+
+    def optimal_dilution_rate(self, S_f: float | Array, n_grid: int = 400) -> Array:
+        """Dilution rate that maximizes cell productivity D*X, for this reactor.
+
+        Unlike the module-level :func:`optimal_dilution_rate` (closed-form
+        single-substrate Monod with k_d = m_s = 0), this uses the reactor's
+        ``kinetic_fn``, ``k_d``, ``m_s`` and ``Y_xs``, so an O2 limitation or
+        any other factor inside ``mu`` moves the optimum below its wall.
+
+        With a sterile feed the steady state is parameterized by S in
+        (0, S_f): D = mu(S) - k_d and X = D (S_f - S) / (mu/Y_xs + m_s).
+        D*X is maximized over log S (global grid, golden-section refinement),
+        and a final Newton step on the stationarity condition carries
+        implicit-function derivatives to D_opt.
+
+        Args:
+            S_f: Feed substrate concentration (g/L).
+            n_grid: Points in the initial log-spaced grid over S.
+
+        Returns:
+            Optimal dilution rate (1/h); 0 when the culture washes out at
+            every D (mu(S_f) <= k_d).
+
+        Example:
+            >>> D_opt = reactor.optimal_dilution_rate(S_f=10.0)
+        """
+        p = self.params
+        S_f = jnp.asarray(S_f, dtype=float)
+        Y_xs = jnp.asarray(p.Y_xs)
+        k_d = jnp.asarray(p.k_d)
+        m_s = jnp.asarray(p.m_s)
+
+        def productivity(z, S_f):
+            # z = log(S / S_f), z < 0
+            S = S_f * jnp.exp(z)
+            mu = self._mu_of_S(S)
+            D = jnp.maximum(mu - k_d, 0.0)
+            X = D * (S_f - S) / (mu / Y_xs + m_s + MIN_CONC)
+            return D * X
+
+        def d_of(z, S_f):
+            return jnp.maximum(self._mu_of_S(S_f * jnp.exp(z)) - k_d, 0.0)
+
+        S_f_c = lax.stop_gradient(S_f)
+        z_lo = jnp.log(1e-12)
+        z_hi = jnp.log1p(-1e-12)
+        zs = jnp.linspace(z_lo, z_hi, n_grid)
+        J = jax.vmap(lambda z: productivity(z, S_f_c))(zs)
+        i = jnp.argmax(J)
+        a = zs[jnp.maximum(i - 1, 0)]
+        b = zs[jnp.minimum(i + 1, n_grid - 1)]
+
+        invphi = (jnp.sqrt(5.0) - 1.0) / 2.0
+
+        def golden(_, ab):
+            a, b = ab
+            c = b - invphi * (b - a)
+            d = a + invphi * (b - a)
+            left = productivity(c, S_f_c) > productivity(d, S_f_c)
+            return (jnp.where(left, a, c), jnp.where(left, d, b))
+
+        a, b = lax.fori_loop(0, 80, golden, (a, b))
+        z0 = lax.stop_gradient(0.5 * (a + b))
+
+        # One Newton step on dJ/dz = 0 from the (detached) optimum: the value
+        # is unchanged there, and its derivative w.r.t. parameters is the
+        # implicit-function one.
+        g = jax.grad(productivity)(z0, S_f)
+        h = jax.grad(jax.grad(productivity))(z0, S_f)
+        step = jnp.where(h < 0.0, g / jnp.where(h < 0.0, h, -1.0), 0.0)
+        z_opt = z0 - step
+        D_opt = d_of(z_opt, S_f)
+        return jnp.where(J[i] > 0.0, D_opt, 0.0)
 
 
 # =============================================================================
@@ -874,9 +970,16 @@ def residence_time(D: Array) -> Array:
 
 
 def optimal_dilution_rate(params: dict) -> Array:
-    """Calculate optimal D for maximum productivity in chemostat.
+    """Closed-form optimal D for a single-substrate Monod chemostat.
 
-    For Monod kinetics: D_opt = μ_max * (1 - sqrt(K_s / (K_s + S_f)))
+    D_opt = μ_max * (1 - sqrt(K_s / (K_s + S_f))) maximizes D*X when
+    μ = μ_max S/(K_s + S) is the WHOLE growth law, with k_d = m_s = 0.
+
+    It knows nothing about a reactor's ``kinetic_fn``. If μ carries any
+    other limitation (dissolved O2, a second substrate, inhibition) or the
+    reactor has k_d or m_s, this value can sit above the washout wall and
+    have no steady state. Use
+    :meth:`ContinuousBioreactor.optimal_dilution_rate` instead.
 
     Args:
         params: Dict with 'mu_max', 'K_s', 'S_f'
