@@ -21,7 +21,8 @@ Numerical Considerations:
 - Monod singularity: When K_s → 0 and S → 0, regularization prevents 0/0
 - Kinetic dispatch: Uses inspect.signature instead of try/except for JAX compatibility
 - Integration: Uses RK4 instead of Euler for better accuracy
-- Fixed-point: Adaptive relaxation for robust convergence
+- Chemostat steady state: stiff ODE integration to the stable branch, then
+  Newton polish (implicit-function gradients)
 """
 
 from typing import Callable, Literal
@@ -45,12 +46,6 @@ from difflow.streams import Stream, make_stream, get_flows
 # Adding MIN_CONC to denominator ensures numerical stability.
 MIN_CONC = 1e-10
 
-# Relaxation factor range for fixed-point iteration.
-# Smaller values → more stable but slower convergence.
-# Larger values → faster but may oscillate.
-MIN_RELAXATION = 0.1
-MAX_RELAXATION = 0.8
-DEFAULT_RELAXATION = 0.3
 
 
 # =============================================================================
@@ -304,7 +299,8 @@ class ContinuousBioreactor:
         "alpha": "g/g",
         "beta": "g/g/h",
     }
-    numerical_method = "Fixed-point / Newton on the steady-state mass balances."
+    numerical_method = ("Stiff (Kvaerno5) integration to the stable steady state, "
+                        "then Newton on the balances (implicit-function gradients).")
 
     def __init__(self, params: BioreactorParams):
         """Initialize continuous bioreactor.
@@ -337,6 +333,8 @@ class ContinuousBioreactor:
                 - 'P': Product concentration (g/L)
                 - 'D': Dilution rate (1/h)
                 - 'productivity': Volumetric productivity (g/L/h)
+                - 'converged': Newton reached the steady state (bool)
+                - 'residual': Max abs balance residual at the solution (g/L/h)
         """
         p = self.params
 
@@ -359,76 +357,64 @@ class ContinuousBioreactor:
         S_f = inlet_flows.get("substrate", jnp.array(0.0)) / F
         P_in = inlet_flows.get("product", jnp.array(0.0)) / F
 
-        # Solve for steady state using fixed-point iteration
+        # Steady state: integrate the reactor ODE to steady state (lands on
+        # the stable branch -- washout past the wall), then polish with
+        # Newton on the balances. Gradients come from Newton's implicit
+        # adjoint; the ODE only supplies the starting point.
+        import diffrax
         import optimistix as optx
 
-        # Initial guess
-        x0 = jnp.array([1.0, S_f * 0.1, 0.1])  # [X, S, P]
-
-        # Capture parameters for closure (ensure JAX arrays for consistent AD)
         kinetic_fn = p.kinetic_fn
-        kinetic_params = p.kinetic_params
-        Y_xs = jnp.asarray(p.Y_xs)
-        k_d = jnp.asarray(p.k_d)
-        m_s = jnp.asarray(p.m_s)
-        alpha = jnp.asarray(p.alpha)
-        beta = jnp.asarray(p.beta)
-
-        # Get kinetic arity for proper dispatch (avoids try/except in JIT)
         kinetic_arity = p._kinetic_arity
 
-        def chemostat_fp(x, args):
-            D_, X_in_, S_f_, P_in_ = args
-
+        def rhs(x, args):
+            D_, X_in_, S_f_, P_in_, kp, Y_xs, k_d, m_s, alpha, beta = args
             X, S, P = x[0], x[1], x[2]
+            mu = call_kinetics(kinetic_fn, kinetic_arity,
+                               jnp.maximum(S, MIN_CONC), jnp.maximum(X, 0.0),
+                               P, kp)
+            return jnp.stack([
+                D_ * (X_in_ - X) + (mu - k_d) * X,
+                D_ * (S_f_ - S) - mu * X / Y_xs - m_s * X,
+                D_ * (P_in_ - P) + (alpha * mu + beta) * X,
+            ])
 
-            # Ensure positive concentrations
-            X = jnp.maximum(X, MIN_CONC)
-            S = jnp.maximum(S, MIN_CONC)
-            P = jnp.maximum(P, 0.0)
+        args = (D, X_in, S_f, P_in, p.kinetic_params,
+                jnp.asarray(p.Y_xs, dtype=float), jnp.asarray(p.k_d, dtype=float),
+                jnp.asarray(p.m_s, dtype=float), jnp.asarray(p.alpha, dtype=float),
+                jnp.asarray(p.beta, dtype=float))
+        args_c = jax.tree.map(lax.stop_gradient, args)
 
-            # Growth rate using arity-based dispatch (JAX JIT compatible)
-            mu = call_kinetics(kinetic_fn, kinetic_arity, S, X, P, kinetic_params)
+        # Inoculated start: half the substrate converted to cells.
+        S_f_c = args_c[2]
+        x0 = jnp.stack([args_c[1] + 0.5 * args_c[5] * S_f_c,
+                        0.5 * S_f_c, args_c[3]])
+        scale = jnp.maximum(jnp.abs(x0).max(), 1.0)
+        D_c = jnp.maximum(args_c[0], 1e-12)
+        ode = diffrax.diffeqsolve(
+            diffrax.ODETerm(lambda t, y, a: rhs(y, a)),
+            diffrax.Kvaerno5(),
+            t0=0.0, t1=1e7 / D_c, dt0=0.01 / D_c, y0=x0, args=args_c,
+            stepsize_controller=diffrax.PIDController(rtol=1e-8, atol=1e-10 * scale),
+            event=diffrax.Event(diffrax.steady_state_event(rtol=1e-10, atol=1e-12 * scale)),
+            max_steps=4096, throw=False,
+        )
+        x_ode = lax.stop_gradient(ode.ys[-1])
 
-            # Steady-state balances rearranged for fixed-point
-            # X: D*(X_in - X) + (μ - k_d)*X = 0
-            #    X = D*X_in / (D - μ + k_d) ... but this can be unstable
-            # Better: use derivative form with damping
-
-            # Update equations (relaxed)
-            dX = D_ * (X_in_ - X) + (mu - k_d) * X
-            dS = D_ * (S_f_ - S) - mu * X / Y_xs - m_s * X
-            dP = D_ * (P_in_ - P) + (alpha * mu + beta) * X
-
-            # Adaptive relaxation factor based on residual magnitude
-            # Smaller steps when changes are large (more stable)
-            # Larger steps when near convergence (faster)
-            residual_norm = jnp.sqrt(dX**2 + dS**2 + dP**2)
-            # Scale relaxation: small residual → larger step, large residual → smaller step
-            dt = DEFAULT_RELAXATION / (1.0 + residual_norm)
-            dt = jnp.clip(dt, MIN_RELAXATION, MAX_RELAXATION)
-
-            X_new = X + dt * dX
-            S_new = S + dt * dS
-            P_new = P + dt * dP
-
-            # Enforce bounds
-            X_new = jnp.maximum(X_new, MIN_CONC)
-            S_new = jnp.maximum(S_new, MIN_CONC)
-            S_new = jnp.minimum(S_new, S_f_)  # Can't exceed feed
-            P_new = jnp.maximum(P_new, 0.0)
-
-            return jnp.array([X_new, S_new, P_new])
-
-        args = (D, X_in, S_f, P_in)
-        fp_solver = optx.FixedPointIteration(rtol=1e-6, atol=1e-6)
-        sol = optx.fixed_point(chemostat_fp, fp_solver, x0, args=args, max_steps=200, throw=False)
+        sol = optx.root_find(
+            rhs, optx.Newton(rtol=1e-10, atol=1e-12 * scale), x_ode,
+            args=args, max_steps=50, throw=False,
+        )
         x_sol = sol.value
-
+        residual = jnp.max(jnp.abs(rhs(lax.stop_gradient(x_sol), args_c)))
+        converged = jnp.logical_and(
+            sol.result == optx.RESULTS.successful,
+            residual <= 1e-8 * jnp.maximum(D_c * scale, 1.0),
+        )
         X_out, S_out, P_out = x_sol[0], x_sol[1], x_sol[2]
 
         # Calculate final growth rate using arity-based dispatch
-        mu = call_kinetics(kinetic_fn, kinetic_arity, S_out, X_out, P_out, kinetic_params)
+        mu = call_kinetics(kinetic_fn, kinetic_arity, S_out, X_out, P_out, p.kinetic_params)
 
         # Convert back to mass flows (g/h)
         outlet_flows = {
@@ -447,6 +433,8 @@ class ContinuousBioreactor:
             "D": D,
             "productivity": P_out * D,  # g/L/h
             "cell_productivity": X_out * D,
+            "converged": converged,
+            "residual": residual,
         }
 
         return outlet, info

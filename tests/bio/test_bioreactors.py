@@ -93,3 +93,15 @@ def test_reactor_optimal_dilution_rate_rejects_x_or_p_kinetics():
     ))
     with pytest.raises(NotImplementedError):
         r.optimal_dilution_rate(10.0)
+
+
+def test_chemostat_reaches_steady_state_below_wall():
+    """Regression: the damped fixed-point solve stopped after 200 steps
+    short of the steady state (X above Y_xs*S_f at D=0.3) and said nothing."""
+    r = _o2_limited_chemostat()
+    D = 0.3
+    feed = make_stream({"cells": 0.0, "substrate": 10.0 * D, "product": 0.0},
+                       T=310.0, P=101325.0)  # S_f = 10 g/L at V = 1 L
+    _, info = r(feed, D=D)
+    assert info["converged"]
+    assert info["X"] <= 0.5 * 10.0
