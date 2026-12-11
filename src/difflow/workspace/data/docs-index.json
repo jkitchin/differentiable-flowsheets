@@ -4659,7 +4659,7 @@
    "path": "Bio-Manufacturing Unit Operations > Bioreactors > Kinetic Models > Utility Functions",
    "source": "unit-operations-bio.md",
    "targets": [],
-   "text": "```python\nfrom difflow_bio.units.bioreactors import (\n    dilution_rate,\n    residence_time,\n    optimal_dilution_rate,\n)\n\nD = dilution_rate(F=100.0, V=500.0)  # 0.2 1/h\ntau = residence_time(D)  # 5 h\nD_opt = optimal_dilution_rate({\"mu_max\": 0.4, \"K_s\": 0.5, \"S_f\": 50.0})\n```\n\nThe washout dilution rate is a method of the reactor,\n`ContinuousBioreactor.washout_dilution_rate()`.\n\n```python\n```\n\n---\n\n(centrifugation)="
+   "text": "```python\nfrom difflow_bio.units.bioreactors import (\n    dilution_rate,\n    residence_time,\n    optimal_dilution_rate,\n)\n\nD = dilution_rate(F=100.0, V=500.0)  # 0.2 1/h\ntau = residence_time(D)  # 5 h\nD_opt = optimal_dilution_rate({\"mu_max\": 0.4, \"K_s\": 0.5, \"S_f\": 50.0})\n```\n\n`optimal_dilution_rate` is the closed form for single-substrate Monod with\nno death or maintenance. When `kinetic_fn` carries any other limitation\n(dissolved O2, a second substrate, inhibition), that value can sit above the\nwashout wall and have no steady state. The reactor's own methods use its\n`kinetic_fn`, `k_d`, `m_s` and `Y_xs` (kinetics of the form `mu(S, params)`):\n\n```python\nreactor = ContinuousBioreactor(params)\nD_crit = reactor.washout_dilution_rate(S_f=10.0)   # mu(S_f) - k_d\nD_opt = reactor.optimal_dilution_rate(S_f=10.0)    # maximizes D*X\n```\n\n```python\n```\n\n---\n\n(centrifugation)="
   },
   {
    "anchor": "centrifugation",

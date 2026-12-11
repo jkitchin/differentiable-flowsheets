@@ -59,3 +59,49 @@ def test_product_inhibition_gets_product_not_cells():
     arity = get_kinetic_arity(product_inhibition_kinetics)
     mu = call_kinetics(product_inhibition_kinetics, arity, S, X, P, params)
     assert float(mu) == pytest.approx(float(product_inhibition_kinetics(S, P, params)))
+
+
+def _o2_limited_chemostat():
+    def dual_monod(S, params):
+        p = params
+        return (p["mu_max"] * S / (p["K_s"] + S)
+                * p["O"] / (p["K_o"] + p["O"]))
+    return ContinuousBioreactor(BioreactorParams(
+        V=1.0, Y_xs=0.5, kinetic_fn=dual_monod,
+        kinetic_params={"mu_max": 0.7, "K_s": 0.02, "O": 7.8, "K_o": 0.5},
+    ))
+
+
+def test_reactor_optimal_dilution_rate_runs_and_grad_finite():
+    r = _chemostat()
+    assert jnp.isfinite(r.optimal_dilution_rate(40.0))
+    assert jnp.isfinite(r.washout_dilution_rate(40.0))
+    assert jnp.isfinite(jax.grad(r.optimal_dilution_rate)(40.0))
+
+
+def test_reactor_optimal_dilution_rate_below_o2_limited_wall():
+    """Regression: the closed-form Monod D_opt ignored kinetic_fn and sat
+    above the washout wall of an O2-limited reactor (no steady state)."""
+    r = _o2_limited_chemostat()
+    assert r.optimal_dilution_rate(10.0) < r.washout_dilution_rate(10.0)
+
+
+def test_reactor_optimal_dilution_rate_rejects_x_or_p_kinetics():
+    r = ContinuousBioreactor(BioreactorParams(
+        V=1.0, Y_xs=0.5, kinetic_fn=product_inhibition_kinetics,
+        kinetic_params={"mu_max": 0.5, "K_s": 0.1, "P_max": 50.0, "n": 1.0},
+    ))
+    with pytest.raises(NotImplementedError):
+        r.optimal_dilution_rate(10.0)
+
+
+def test_chemostat_reaches_steady_state_below_wall():
+    """Regression: the damped fixed-point solve stopped after 200 steps
+    short of the steady state (X above Y_xs*S_f at D=0.3) and said nothing."""
+    r = _o2_limited_chemostat()
+    D = 0.3
+    feed = make_stream({"cells": 0.0, "substrate": 10.0 * D, "product": 0.0},
+                       T=310.0, P=101325.0)  # S_f = 10 g/L at V = 1 L
+    _, info = r(feed, D=D)
+    assert info["converged"]
+    assert info["X"] <= 0.5 * 10.0

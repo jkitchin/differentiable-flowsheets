@@ -99,8 +99,10 @@ params = BioreactorParams(
 )
 bioreactor = ContinuousBioreactor(params)
 
-# Calculate optimal dilution rate
-D_opt = optimal_dilution_rate({**kinetics, "S_f": 10.0})
+# Optimal dilution rate from the reactor's own kinetics (k_d, m_s and any
+# extra limitation inside kinetic_fn included); the module-level
+# optimal_dilution_rate() is the plain-Monod closed form only.
+D_opt = bioreactor.optimal_dilution_rate(S_f=10.0)
 
 # Run bioreactor (the feed's substrate entry is the feed concentration, g/L)
 feed = make_stream({"cells": 0.0, "substrate": 10.0, "product": 0.0}, T=310.0, P=101325.0)
