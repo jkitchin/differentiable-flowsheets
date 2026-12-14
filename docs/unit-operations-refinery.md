@@ -3196,25 +3196,26 @@ No constant was tuned to these numbers.
 
 | | published | series, once-through | series, `clg` | series, `clg400` | two-stage |
 |---|---|---|---|---|---|
-| conversion per pass | once-through 30--80 % (C13), 40--60 % (C17); recycle design ~60 % (C17); stage 1 40--60 %, stage 2 50--80 % (C19, C20) | 65.8 % | 22.1 % | pending | pending |
-| overall conversion | 90 % (C17, recycle); ~99 % (two-stage, recycle to extinction) | 65.8 % | 62.9 % | pending | pending |
-| recycle / fresh | 0.25--0.70 by volume (C13); 0.5 (C17); CFR 1.3--1.6 (C16) | 0 | 1.85 | pending | pending |
-| chemical H2 | 1000--2000 scf/bbl mild, 2000--3000 severe (C14); 2080 scf/bbl two-stage pilot (C18) | 1626 | 1463 | pending | pending |
-| C5+ liquid, vol% of feed | 110 (C18, at 58 % per pass) | 108.3 | 107.3 | pending | pending |
-| cracking-bed rise | treating beds 28--42 K by guideline; cracking beds held lower (C13 and AFPM answer books) | 18--27 K | 7--10 K | pending | pending |
-| organic N to the cracker | below 20 ppm (C19); 20--60 ppmw typical slip (AFPM 2019) | 0.012 wppm | 0.006 wppm | pending | pending |
-| diesel cetane | CCI above 70 for heavy diesel (C16 pilot) | 66.1 (CI, D4737) | 65.7 | pending | pending |
-| kerosene aromatics | 10.6 (two-stage) vs 14.2 (single-stage) wt% monoaromatics (C16) | 19.1 vol% | 20.5 vol% | pending | pending |
-| kerosene + diesel, wt% of feed | -- | 51.0 | 51.1 | pending | pending |
+| conversion per pass | once-through 30--80 % (C13), 40--60 % (C17); recycle design ~60 % (C17); stage 1 40--60 %, stage 2 50--80 % (C19, C20) | 65.8 % | 22.1 % | pending | stage 1 64.5 %, stage 2 66.7 % (whole unit 65.6 %) |
+| overall conversion | 90 % (C17, recycle); ~99 % (two-stage, recycle to extinction) | 65.8 % | 62.9 % | pending | 98.5 % |
+| recycle / fresh | 0.25--0.70 by volume (C13); 0.5 (C17); CFR 1.3--1.6 (C16) | 0 | 1.85 | pending | 0.50 |
+| chemical H2 | 1000--2000 scf/bbl mild, 2000--3000 severe (C14); 2080 scf/bbl two-stage pilot (C18) | 1626 | 1463 | pending | 2028 |
+| C5+ liquid, vol% of feed | 110 (C18, at 58 % per pass) | 108.3 | 107.3 | pending | 111.3 |
+| cracking-bed rise | treating beds 28--42 K by guideline; cracking beds held lower (C13 and AFPM answer books) | 18--27 K | 7--10 K | pending | 15--18 K stage 1, 8--23 K stage 2 |
+| organic N to the cracker | below 20 ppm (C19); 20--60 ppmw typical slip (AFPM 2019) | 0.012 wppm | 0.006 wppm | pending | 0.031 wppm (stage 2: 0.012) |
+| diesel cetane | CCI above 70 for heavy diesel (C16 pilot) | 66.1 (CI, D4737) | 65.7 | pending | 65.8 |
+| kerosene aromatics | 10.6 (two-stage) vs 14.2 (single-stage) wt% monoaromatics (C16) | 19.1 vol% | 20.5 vol% | pending | 20.2 vol% |
+| kerosene + diesel, wt% of feed | -- | 51.0 | 51.1 | pending | 77.7 |
 
 What agrees: the once-through unit sits inside every published range it can be compared with. That covers conversion, H2 (mid-range for a mild unit), C5+ volume gain (108 against 110 vol%) and bed rises below the treating-bed guideline.
 
 What does not agree, and why:
 
-- **Recycle at the same temperature.** The series unit at the design's recycle fraction reaches 22 % per pass and 63 % overall, not 60 and 90, with 1.85 times the fresh feed recycled rather than 0.5. The catalyst was calibrated on once-through operation (about 66 % at 380 °C). Recycled oil is the least reactive part, the 370--400 °C end that survived a pass, and in the model reactivity falls with boiling point as `theta^(1/alpha)`. The recycle also triples the liquid the same catalyst sees. A real recycle unit is designed for it, with more catalyst or a higher temperature. The `clg400` and two-stage columns are still being computed.
-- **The pretreat removes too much nitrogen.** It leaves 0.01 wppm against a typical 20--60 ppmw. With the default constants, organic-N inhibition of the cracking beds therefore plays almost no part. NH3 inhibition (`K_nh3`, two-stage defaults) is what separates the stages.
-- **Kerosene aromatics are high and cetane slightly low.** Cracked products take their saturation from a Watson K shift (`dKw = 0.3`), not from aromatics hydrogenation kinetics in the cracking beds.
+- **Series flow with recycle at the same temperature.** At the design's recycle fraction the series unit reaches 22 % per pass and 63 % overall, not 60 and 90, and recycles 1.85 times the fresh feed rather than 0.5. Its catalyst amount and temperature were set for once-through operation (about 66 % at 380 °C). Recycling the UCO into the same catalyst has two effects. The catalyst sees about twice the liquid, which in an isothermal first-order version of the same kinetics alone cuts per-pass conversion from 66 to 44 %. That figure is the same with all four published lumping parameter sets (C12, C23, Naderi, Boosari), so it is not a property of these constants. The beds also run cooler: the cracking WABT falls 8.6 K because a diluted feed releases less heat per kg. A real recycle unit is designed with more catalyst or a higher temperature. The `clg400` column (the same at 400 °C) is still being computed.
+- **The pretreat removes too much nitrogen.** It leaves 0.01--0.03 wppm against a typical 20--60 ppmw. With the default constants, organic-N inhibition of the cracking beds therefore plays almost no part. In the two-stage unit, the difference between the stages is stage 2's `activity` instead.
+- **Kerosene aromatics are high and cetane slightly low.** Cracked products take their saturation from a Watson K shift (`dKw = 0.3`), not from aromatics hydrogenation kinetics in the cracking beds. For the same reason the model does not reproduce the lower kerosene aromatics of the two-stage pilot (C16): both layouts give 19--20 vol%.
 
+**The two-stage unit at its defaults** matches every range it can be compared with. Stage 1 converts 64.5 % (40--60 % published) and stage 2 66.7 % per pass (50--80 %). Overall conversion is 98.5 % with a 1.5 wt% bleed, the recycle is 0.50 times the fresh feed (CFR 1.5), chemical H2 is 2028 scf/bbl (2080 in the pilot of C18), and C5+ liquid is 111 vol% (110 in C18). Stage 2 sees no NH3 and 670 Pa of H2S, against 0.31 bar of NH3 and 1.84 bar of H2S at stage 1's inlet. Middle distillate is 77.7 wt% of the fresh feed, against 51 % for the once-through series unit; the published pilot comparison (C16) shows two-stage making more middle distillate at no higher H2. These numbers are not independent of the defaults: stage 2's catalyst amount and activity were chosen (with an isothermal estimate, then this solve) to put its per-pass conversion in the published range. What the model predicts on its own is the rest: the recycle ratio, the hydrogen, the volume gain, the slate and the bed temperatures.
 
 
 (refinery-hydrocracker-planning)=
@@ -3271,7 +3272,7 @@ What does not agree, and why:
 ```python
 from difflow_refinery.hydrocracking import TwoStageHydrocracker, TwoStageHydrocrackerParams
 
-hcu = TwoStageHydrocracker(char, vgo, TwoStageHydrocrackerParams())          # shared loop, 97 % UCO recycle
+hcu = TwoStageHydrocracker(char, vgo, TwoStageHydrocrackerParams())   # shared loop, 97 % UCO recycle
 res = hcu.solve(vgo)
 res.outputs["stage1.conversion"], res.outputs["stage2.conversion"], res.outputs["conversion.overall"]
 res.stage2                                   # the second cracking reactor's ReactorResult
@@ -3293,27 +3294,27 @@ Both layouts exist in difflow: series flow is `Hydrocracker`, two-stage is `TwoS
 | Series flow or two-stage | the class | -- | Series flow is cheaper (one cracking reactor, one loop) and suits partial conversion. Two-stage suits full conversion of a heavy or high-nitrogen feed, or a unit whose stage 2 is meant to make middle distillate in a clean environment. |
 | One gas loop or two | `gas_loop` | `"shared"`: one separator, amine, compressor and makeup for both stages, the common and cheaper design | `"separate"` when stage 2 is to run at its own H2 partial pressure (`P_stage2`), its own treat-gas rate (`stage2_h2_oil`), or must not see any of stage 1's H2S that the amine leaves (`h2s_removal < 1`). |
 | How much UCO to recycle | `uco_recycle` | 0.97 of the fractionator bottoms: near-full conversion (two-stage units run recycle-to-extinction, C20), with a small bleed to purge heavy polyaromatics. No open source gives a bleed figure. | Lower for partial conversion or a dirty UCO. It must be above 0: the UCO is stage 2's only feed. |
-| NH3 inhibition | `crack_kinetics`, `stage2_kinetics` (`K_nh3`, `k_max`) | Both stages use `two_stage_catalyst()`: the same catalyst, `K_nh3 = 0.3` m³/mol and `k_max` raised 4x over the series value. At the ~10 mol/m³ of liquid NH3 that stage 1 carries on the test VGO, stage 1 then cracks about as the calibrated series unit does, and NH3-free stage 2 about 4x faster at the same temperature, roughly 25--30 K at E = 130 kJ/mol. **Illustrative**: no readable source gives a hydrocracking K_NH3. The published temperature gaps between the stages are 19--31 K in a pilot (C18) and 56--125 K in a patent and a model-compound study (C21, C22). | Fit it to the unit. A higher `K_nh3` (with `k_max` scaled to match, `two_stage_catalyst(K_nh3=...)` does not rescale `k_max` by itself) widens the gap. `K_nh3 = 0` on both stages removes the main difference between them: the pretreat leaves only ~0.01 wppm organic N. |
+| Stage 2's advantage over stage 1 | `stage2_kinetics` (`activity`, or `K_nh3` on both stages) | `stage2_catalyst()`: stage 1's catalyst with `activity = 3`. The cracking constants were calibrated on a once-through unit whose beds work in the pretreat's NH3, so stage 1 keeps them as they are (`K_nh3 = 0`, the NH3 penalty sits inside `k_max`). NH3-free stage 2 gets three times the activity, about 25 K at E = 130 kJ/mol, inside the 19--31 K gap between the stages of the one pilot found (C18). Patent and model-compound work put the full NH3 penalty higher, 56--125 K (C21, C22). **Illustrative**: no readable source gives a hydrocracking NH3 constant. | Fit it to the unit. Making the NH3 term explicit instead (`K_nh3` on stage 1 with `k_max` raised to match) was tried as the default and rejected: quench gas dilutes the NH3 down the beds, the lower beds lose their inhibition and run hot, and stage 1's quench takes most of the treat gas. |
 | Stage 2 temperature | `T_stage2` | 360 °C, 20 K below stage 1's 380 °C. Free of NH3 and H2S, stage 2 is run cooler (C13, C15). The one pilot with both temperatures ran 19--31 K cooler (C18), and the patent ranges overlap (C19). | Raise it for more conversion per pass. Each bed inlet is held at it and the quench is solved. |
-| Stage 2 catalyst | `lhsv_stage2`, `stage2_beds` | LHSV 1.5 h⁻¹ on **fresh** feed (as much catalyst as stage 1's cracking reactor) in three beds (0.30/0.35/0.35) | More beds for a hotter stage; LHSV for the reactor's size. |
-| Stage 2 gas | `stage2_gas` (shared) or `stage2_h2_oil`, `P_stage2` (separate) | 0.3 of the treat gas to R3's first bed; or 800 Nm³/m³ and stage 1's pressure | Set from the unit's gas balance. |
-| Stage 2 catalyst type | `stage2_kinetics` | `two_stage_catalyst()`, the same catalyst as stage 1 | A different catalyst (e.g. noble-metal or more selective), or its own `activity` for deactivation. |
+| Stage 2 catalyst | `lhsv_stage2`, `stage2_beds` | LHSV 4.0 h⁻¹ on **fresh** feed, which is about 2 on stage 2's own feed (half the fresh rate at the default recycle) and inside the preferred 0.2--3 h⁻¹ of C19. Five beds, smaller first (8/14/20/26/32 %). The amount is set so stage 2 converts about two-thirds per pass (50--80 % published, C20), and per-pass conversion is **steep** in it: about 40 % less stage 2 activity times catalyst leaves only about 20 % per pass and the recycle grows past the fresh feed. | More catalyst for more conversion per pass. Keep the first bed small: three beds of 30/35/35 % ran away on the first pass of the solve. |
+| Treat gas | `h2_oil`, `stage2_gas` (shared) or `stage2_h2_oil`, `P_stage2` (separate) | Shared loop: 3000 Nm³/m³ of fresh feed, about 1500 per stage (C13: 500--1700 per reactor), 0.1 of it to R3's first bed. At 2000 Nm³/m³ the quench of both cracking reactors took more than all the treat gas. Separate loops: `stage2_h2_oil` 800 Nm³/m³ and stage 1's pressure. | Set from the unit's gas balance. Watch `crack.gas_left`, the pretreat's share: it must stay well above zero. |
+| Stage 2 catalyst type | `stage2_kinetics` | `stage2_catalyst()`, stage 1's constants with `activity = 3` | A different catalyst (e.g. noble-metal or more selective), or its own `activity` for deactivation. |
 
 All settings, with units:
 
 | Spec | Default | |
 |---|---|---|
 | every `HydrocrackerParams` field | as in [the series-flow table](#refinery-hydrocracker-specs) | stage 1 and the shared equipment; `quench_crack` must be `None`, and with a separate loop `h2_oil` is stage 1's treat gas only |
-| `crack_kinetics` | `two_stage_catalyst()` (`K_nh3` 0.3 m³/mol, `k_max` 3.2e-6) | stage 1 |
+| `h2_oil` | 3000 Nm³/m³ | shared loop: treat gas for both stages; separate loops: stage 1 only |
 | `uco_recycle` | 0.97 | in (0, 1] |
 | `gas_loop` | `"shared"` | or `"separate"` |
 | `T_stage2` | 633.15 K (360 °C) | inlet of every stage 2 bed |
-| `stage2_beds` | (0.30, 0.35, 0.35) | catalyst split |
-| `lhsv_stage2` | 1.5 h⁻¹ | on fresh feed |
-| `stage2_gas` | 0.3 | shared loop: treat-gas share to R3's first bed |
+| `stage2_beds` | (0.08, 0.14, 0.20, 0.26, 0.32) | catalyst split |
+| `lhsv_stage2` | 4.0 h⁻¹ | on fresh feed |
+| `stage2_gas` | 0.1 | shared loop: treat-gas share to R3's first bed |
 | `stage2_h2_oil` | 800 Nm³/m³ | separate loop: loop 2 treat gas per fresh feed, quench included |
 | `P_stage2` | `None` (= `P`) | separate loop only, Pa |
-| `stage2_kinetics` | `two_stage_catalyst()` | stage 2 |
+| `stage2_kinetics` | `stage2_catalyst()` (`activity` 3) | stage 2; `STAGE2_ACTIVITY` |
 
 Changing a setting that fixes the unit's shape (`gas_loop`, the bed counts, the cracking scheme, whether `P_stage2` is set) needs a new unit, and `solve(params=...)` refuses it. Every other number can be changed per solve and differentiated.
 

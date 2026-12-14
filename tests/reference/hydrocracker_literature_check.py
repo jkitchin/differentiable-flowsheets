@@ -17,7 +17,8 @@ defaults otherwise (380 C cracking inlets, LHSV 1.5, 150 bar, 1500 Nm3/m3):
           380 C are the outcome, compared with 60 / 90 %;
 ``clg400`` the same with 400 C cracking inlets (20 K hotter: a recycle unit
           is run hotter than a once-through one on the same catalyst);
-``two``   the two-stage unit, shared loop, defaults (97 % recycle).
+``two``   the two-stage unit, shared loop, defaults (97 % recycle);
+``sep``   the same with separate loops, 1500 Nm3/m3 each.
 
 For each it prints the quantities that published ranges exist for; the
 ranges and their sources are tabulated in docs/unit-operations-refinery.md
@@ -81,12 +82,14 @@ def main(cases):
             "clg": ("series flow, uco_recycle 0.833", Hydrocracker, HydrocrackerParams(uco_recycle=0.833)),
             "clg400": ("series flow, uco_recycle 0.833, cracking inlets 400 C", Hydrocracker,
                        HydrocrackerParams(uco_recycle=0.833, T_crack=673.15)),
-            "two": ("two-stage, shared loop, defaults", TwoStageHydrocracker, TwoStageHydrocrackerParams())}
+            "two": ("two-stage, shared loop, defaults", TwoStageHydrocracker, TwoStageHydrocrackerParams()),
+            "sep": ("two-stage, separate loops", TwoStageHydrocracker,
+                    TwoStageHydrocrackerParams(gas_loop="separate", h2_oil=1500.0, stage2_h2_oil=1500.0))}
     for c in cases:
         run(*runs[c], char, feed)
 
 
 if __name__ == "__main__":
     sel = next((a.split("=", 1)[1] if "=" in a else sys.argv[sys.argv.index(a) + 1]
-                for a in sys.argv[1:] if a.startswith("--cases")), "once,clg,two")
+                for a in sys.argv[1:] if a.startswith("--cases")), "once,clg,two,sep")
     main(sel.split(","))
