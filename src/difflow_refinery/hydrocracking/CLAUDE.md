@@ -77,6 +77,8 @@ Invariants (do not weaken them):
 - Defaults converge (shared 590 s, 15 Anderson steps; separate 564 s, 14) to
   98.5/98.7 % overall, CFR 1.5/1.43, 2028/2046 scf/bbl, closure 1e-11.
   Separate loops at 1500+1500 reproduce the series once-through stage 1 exactly.
+  d(diesel)/d(T_stage2) (shared): reverse -1.518e-2 /K vs central diff -1.503e-2
+  (~1 %, the UCO tear tol); 1447 s and ~12.5 GB peak on a 15 GB box -- near the limit.
 - Whole-unit checks are by hand: `tests/reference/two_stage_hydrocracker_check.py`
   (convergence, balances) and `tests/reference/hydrocracker_literature_check.py`
   (both layouts against published ranges, recorded in the docs' Validation).

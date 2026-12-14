@@ -3348,7 +3348,7 @@ Results, on the straight-run VGO of that script (370--560 °C, 50 kg/s), default
 
 The structural checks hold. Stage 2 sees no NH3 and, with a separate loop, no H2S (the shared loop recycles the 1 % of H2S the amine leaves). The organic N into stage 2 is the pretreat's leftover, further hydrotreated. With separate loops, stage 1 is the series once-through unit to every digit printed. The [Validation](#refinery-hydrocracker-validation) section compares these numbers with published ones.
 
-The gradient check in the script (`d diesel yield / d T_stage2`, reverse mode against a central difference) has **not** been run on these defaults: each gradient of the UCO tear's adjoint costs as much again as several solves.
+The gradient check in the script, run on these defaults with the shared loop (2026-12-14, 4-core cloud CPU): d(diesel yield)/d(`T_stage2`) is −1.5184e−2 /K by reverse mode through both tears (the UCO tear's GMRES adjoint and the gas tear's implicit gradient) and −1.5027e−2 /K by a central difference over ±0.5 K, about 1 % apart. Some of that is the central difference's truncation error, and some is the UCO tear's relative tolerance. The forward solve took 467 s; the gradient and the two difference solves together took 1447 s, peaking near 12.5 GB while the adjoint compiled.
 
 (refinery-two-stage-hydrocracker-not-done)=
 ### What is not done
