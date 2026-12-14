@@ -82,6 +82,14 @@ jax.config.update("jax_enable_x64", True)
 GAS_LOOPS = ("shared", "separate")
 
 
+#: Stage 1's default NH3 adsorption constant (m^3/mol, on the liquid NH3
+#: concentration). ILLUSTRATIVE, not fitted: at the 5-14 mol/m^3 of NH3 the
+#: pretreat leaves in stage 1's cracking liquid it divides the cracking rate
+#: by about 2-4, the order of the 20-30 K temperature penalty usually quoted
+#: for NH3 on zeolite catalyst. Stage 2 (NH3-free) keeps 0.
+STAGE1_K_NH3 = 0.2
+
+
 @dataclass
 class TwoStageHydrocrackerParams(HydrocrackerParams):
     """Operating specs of :class:`TwoStageHydrocracker`.
@@ -91,6 +99,11 @@ class TwoStageHydrocrackerParams(HydrocrackerParams):
     must be in (0, 1] (the UCO is stage 2's only feed), ``quench_crack`` must
     be ``None`` (stage 1's quench is solved, as stage 2's is), and with
     ``gas_loop="separate"`` ``h2_oil`` is stage 1's treat gas only.
+
+    Two defaults differ from :class:`~.unit.HydrocrackerParams`: stage 1's
+    ``crack_kinetics`` has ``K_nh3 = STAGE1_K_NH3`` (NH3 slows stage 1, which is
+    what makes the NH3-free stage 2 the stronger one; illustrative), and
+    ``uco_recycle`` is 0.97.
 
     Attributes:
         gas_loop: ``"shared"`` (one separator and recycle-gas loop for both
@@ -110,11 +123,12 @@ class TwoStageHydrocrackerParams(HydrocrackerParams):
             stage 1's).
     """
 
+    crack_kinetics: HCKineticParams = field(default_factory=lambda: HCKineticParams(K_nh3=STAGE1_K_NH3))
     uco_recycle: float = 0.97
     gas_loop: str = "shared"
     T_stage2: float = 643.15
     stage2_beds: tuple = (0.3, 0.35, 0.35)
-    lhsv_stage2: float = 2.0
+    lhsv_stage2: float = 1.5
     stage2_gas: float = 0.3
     stage2_h2_oil: float = 800.0
     P_stage2: float | None = None

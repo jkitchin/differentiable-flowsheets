@@ -2,7 +2,7 @@
 
 Run from the repository root::
 
-    python tests/reference/two_stage_hydrocracker_check.py [--no-grad]
+    python tests/reference/two_stage_hydrocracker_check.py [--no-grad] [--cases series,shared,separate]
 
 On one straight-run VGO it solves
 
@@ -66,25 +66,27 @@ def report(name, r, keys):
                            ("off_gas", "lpg", "light_naphtha", "heavy_naphtha", "kerosene", "diesel", "uco_bleed")))
 
 
-def main(grad: bool = True):
+def main(grad: bool = True, cases=("series", "shared", "separate")):
     char, feed = case()
     keys = ["conversion.overall", "conversion.per_pass", "stage1.conversion", "stage2.conversion",
             "crack.pNH3_in", "stage2.pNH3_in", "crack.pH2S_in", "stage2.pH2S_in", "pretreat.N_wppm",
             "stage2.N_wppm_in", "h2.chemical_scf_bbl", "h2.makeup_nm3_m3", "crack.gas_left",
             "wabt.crack", "wabt.stage2", "crack.dT_total", "stage2.dT_total", "uco.recycle_rate",
             "catalyst.crack", "catalyst.stage2", "recycle2.h2_purity", "compressor.power"]
-    runs = [("series flow", Hydrocracker, HydrocrackerParams(uco_recycle=UCO_RECYCLE)),
-            ("two-stage, shared loop", TwoStageHydrocracker, TwoStageHydrocrackerParams(uco_recycle=UCO_RECYCLE)),
-            ("two-stage, separate loop", TwoStageHydrocracker,
+    runs = [("series", "series flow", Hydrocracker, HydrocrackerParams(uco_recycle=UCO_RECYCLE)),
+            ("shared", "two-stage, shared loop", TwoStageHydrocracker, TwoStageHydrocrackerParams(uco_recycle=UCO_RECYCLE)),
+            ("separate", "two-stage, separate loop", TwoStageHydrocracker,
              TwoStageHydrocrackerParams(uco_recycle=UCO_RECYCLE, gas_loop="separate"))]
     units = {}
-    for name, cls, p in runs:
+    for tag, name, cls, p in runs:
+        if tag not in cases:
+            continue
         t = time.time()
         unit = cls(char, feed, p)
         r = unit.solve(feed)
         units[name] = unit
         report(f"{name} ({time.time() - t:.0f} s)", r, keys)
-    if not grad:
+    if not grad or "two-stage, shared loop" not in units:
         return
     unit = units["two-stage, shared loop"]
     p0 = unit.params
@@ -100,4 +102,6 @@ def main(grad: bool = True):
 
 
 if __name__ == "__main__":
-    main(grad="--no-grad" not in sys.argv)
+    sel = next((a.split("=", 1)[1] if "=" in a else sys.argv[sys.argv.index(a) + 1]
+                for a in sys.argv[1:] if a.startswith("--cases")), "series,shared,separate")
+    main(grad="--no-grad" not in sys.argv, cases=tuple(sel.split(",")))

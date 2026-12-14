@@ -18,12 +18,17 @@ recycle. Layout attributes are `HDT_ATTRIBUTES + ("cracked",)`. `hcu_block`
 for planning. A library, not a palette operation.
 
 Invariants (do not weaken them):
+- The forms ARE checked against data: `tests/reference/hydrocracking_lumping_check.py`
+  puts `continuous_distribution` in Ayafor's isothermal model with his
+  400 C parameters and lands within 2.1 wt% (max cumulative) of his Table 1
+  Maya bench product; the old D(k) misses by 10.3. A 5-parameter refit on
+  that one test is ill-posed (a1 runs away): do not ship one as "fitted".
 - The Laxminarasimhan paper is still NOT reached. `k(theta)` and `D(k)` follow
   the restatement in Ayafor (2018) Eqs. 2.4-2.5 (read): species are UNIFORM in
   theta (`species_density` is 1). Do not go back to the old recollected
   `D(k)`, which gave theta^(1/alpha^2 - 1). Our `a1` is Ayafor's a1 SQUARED
-  (he puts it inside the square). No paper's parameters are used; the
-  yield-vs-conversion cross-check is NOT done. Constants are illustrative.
+  (he puts it inside the square). The unit's own constants are not
+  Ayafor's (his are for Maya crude at LHSV 0.5). Constants are illustrative.
 - Cracking quench is held to bed-inlet temperature (`quench_crack=None`); its
   total share is one more unknown of the gas tear (no inner Newton). Fixed
   quench rates are a knife-edge (runaway or die-out within a few K).
@@ -50,8 +55,11 @@ Invariants (do not weaken them):
 - Both stages hold bed inlets and solve their quench as gas-tear unknowns;
   `quench_crack` must be None. Don't put all of a stage's catalyst in one
   unquenched bed in a test: it runs away (T_out inf, NaN downstream).
-- `K_nh3` is 0 by default for both stages: only organic-N inhibition tells
-  the stages apart until someone sets it.
+- Stage 1's `crack_kinetics` defaults to `K_nh3 = STAGE1_K_NH3` (0.2
+  m^3/mol, ILLUSTRATIVE: a 2-4x slowdown at stage 1's 5-14 mol/m^3 liquid
+  NH3); stage 2 and the series-flow `Hydrocracker` keep 0. Without it the
+  pretreat leaves ~0.005 wppm N and nothing makes NH3-free stage 2 the
+  stronger one.
 - Cracked-product SG/volume use stage 1's `dKw` (the "cracked" attribute has
   no stage); elements are exact. `target` shifts stage 1's T only.
 - The base hooks it relies on: `_THETA_SKIP`, `_crack_beds(kinetics=,
