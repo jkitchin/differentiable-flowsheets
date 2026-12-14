@@ -18,8 +18,11 @@ recycle. Layout attributes are `HDT_ATTRIBUTES + ("cracked",)`. `hcu_block`
 for planning. A library, not a palette operation.
 
 Invariants (do not weaken them):
-- The Laxminarasimhan forms are UNVERIFIED against the paper (not reachable);
-  no equation numbers are given and its parameters are not used. The
+- The Laxminarasimhan paper is still NOT reached. `k(theta)` and `D(k)` follow
+  the restatement in Ayafor (2018) Eqs. 2.4-2.5 (read): species are UNIFORM in
+  theta (`species_density` is 1). Do not go back to the old recollected
+  `D(k)`, which gave theta^(1/alpha^2 - 1). Our `a1` is Ayafor's a1 SQUARED
+  (he puts it inside the square). No paper's parameters are used; the
   yield-vs-conversion cross-check is NOT done. Constants are illustrative.
 - Cracking quench is held to bed-inlet temperature (`quench_crack=None`); its
   total share is one more unknown of the gas tear (no inner Newton). Fixed
