@@ -3202,6 +3202,62 @@ Measured 2026-10-16 on an Apple-silicon laptop (CPU), 50 kg/s straight-run VGO: 
 - Out of scope (as the issue says): residue hydrocracking, hydrogen-network optimisation, cycle-length optimisation, dynamics; two-stage units are not built (the pieces would compose).
 
 (refinery-residue)=
+(refinery-two-stage-hydrocracker)=
+## The two-stage hydrocracker
+
+`difflow_refinery.hydrocracking.TwoStageHydrocracker` is the other common hydrocracker layout. The series-flow [hydrocracker](#refinery-hydrocracker) sends the unconverted oil back to the cracking reactor that also takes the pretreat effluent, NH3 and H2S included. Here the UCO goes to a second cracking reactor of its own, which sees only scrubbed gas, so it cracks nearly free of organic nitrogen, NH3 and H2S. It is built from the same pieces as `Hydrocracker` (it is a subclass) and, like it, is a library, not a palette operation.
+
+<!-- doc-test: skip: a two-stage solve compiles for minutes -->
+```python
+from difflow_refinery.hydrocracking import TwoStageHydrocracker, TwoStageHydrocrackerParams
+
+hcu = TwoStageHydrocracker(char, vgo, TwoStageHydrocrackerParams(uco_recycle=0.97, gas_loop="shared"))
+res = hcu.solve(vgo)
+res.outputs["stage1.conversion"], res.outputs["stage2.conversion"], res.outputs["conversion.overall"]
+res.stage2                                   # the second cracking reactor's ReactorResult
+```
+
+```
+fresh VGO -> [pretreat beds] -> [stage 1 cracking beds] --+
+                                                           +-> HPS -> fractionator -> off-gas, LPG, LN, HN, kerosene, diesel
+UCO recycle -> [stage 2 cracking beds] --------------------+                |
+     ^                                                                     |
+     +------------------------------------------ UCO bottoms <-------------+-> UCO bleed
+```
+
+**Layouts and settings.** Both layouts exist in difflow: series flow is `Hydrocracker`, two-stage is `TwoStageHydrocracker`. The other choices are settings of the two-stage unit, not separate units:
+
+| Setting | Values | Meaning |
+|---|---|---|
+| `gas_loop` | `"shared"` (default), `"separate"` | One HP separator, amine, purge, compressor and recycle gas for both stages (both effluents meet at the separator); or a second loop for stage 2 with its own makeup (to `stage2_h2_oil`), optionally at its own pressure `P_stage2`. Either way the separator liquids go to one fractionator. |
+| `uco_recycle` | (0, 1], default 0.97 | Share of the fractionator bottoms sent to stage 2; the rest is the bleed. A two-stage unit always recycles: the UCO is stage 2's only feed. |
+| `stage2_kinetics` | an `HCKineticParams` | Stage 2's own cracking constants, including `K_N` and `K_nh3` (organic-N and NH3 inhibition). `K_nh3` is 0 by default for both stages, so out of the box only organic-N inhibition separates them; set it to model an NH3 penalty on stage 1. |
+| `T_stage2`, `stage2_beds`, `lhsv_stage2` | K; bed shares; 1/h on fresh feed | Stage 2 bed inlet temperature (every bed held at it, the quench solved), catalyst split and amount. |
+| `stage2_gas` | shared loop only | Share of the treat gas sent to stage 2's first bed (its quench comes on top, solved). |
+
+Every `HydrocrackerParams` field keeps its meaning for stage 1 and the shared equipment, except that `quench_crack` must be `None` (both stages solve their quench) and, with a separate loop, `h2_oil` covers stage 1 only.
+
+**Solve.** The quench shares of both stages are unknowns of the recycle-gas tear (one Newton over both loops when they are separate). The UCO tear is the series-flow unit's, Anderson substitution with a GMRES adjoint; its loop now runs fractionator, stage 2, separator, fractionator, and it starts from half the fresh feed's UCO cuts so stage 2 has a liquid feed on the first pass. Everything is differentiable in reverse mode, as for `Hydrocracker`.
+
+**Outputs** are `Hydrocracker`'s (overall and per-pass conversion are those of the whole unit; `crack.*` is stage 1) plus `stage1.conversion` and `stage2.conversion` (370 °C+ converted across each stage), `wabt.stage2`, `stage2.dT_total` and per-bed temperatures and quench, `catalyst.stage2`, `stage2.N_wppm_in` (organic N in the UCO), the NH3 and H2S partial pressures at each stage's first bed (`crack.pNH3_in`, `stage2.pNH3_in`, `crack.pH2S_in`, `stage2.pH2S_in`), `stage2.pH2_in`, and with a separate loop `recycle2.rate`, `recycle2.h2_purity`, `h2.makeup_stage2` and `compressor2.power`. Units are in `TWO_STAGE_OUTPUT_UNITS`.
+
+**Simplifications** beyond those of `Hydrocracker`: cracked-product properties (the Watson K shift `dKw` behind their SG and volume) are reported with stage 1's constants, because the `"cracked"` attribute does not record which stage made a molecule (elements are carried exactly either way); and a `target` shifts stage 1's cracking inlet temperature only.
+
+(refinery-two-stage-hydrocracker-checks)=
+### Checks
+
+`tests/refinery/test_hydrocracking_two_stage.py` checks every input-validation path and one pass round the gas loop of each layout (finite, right shape). The whole-unit solve compiles for minutes, so it is checked by hand with `tests/reference/two_stage_hydrocracker_check.py`: series flow, two-stage shared and two-stage separate on one straight-run VGO at the same recycle fraction, then a reverse-mode gradient against a central difference.
+
+Results of that script are not yet recorded here.
+
+(refinery-two-stage-hydrocracker-not-done)=
+### What is not done
+
+- **No planning block**: `hcu_block` wraps the series-flow unit only.
+- **No dynamic model**: the dynamic hydrocracker is series flow.
+- **No example notebook** comparing the two layouts yet.
+- Every cracking constant is illustrative, as for `Hydrocracker`; the comparison between layouts shows the model's structure, not a plant's.
+
 ## Residue desulfurization and fuel oil
 
 `difflow_refinery.residue` is the route from an atmospheric residue to a very-low-sulfur fuel oil (VLSFO, 0.50 wt% S). Its unit, `ResidueDesulfurizer`, is an atmospheric-residue desulfurizer (ARDS/RDS) built on the shared hydroprocessing blocks ([above](#refinery-hydroprocessing)): the hydrotreating kinetics with residue constants, plus refractory residue sulfur, hydrodemetallization (HDM) of Ni+V, CCR reduction and a small residue conversion, in the same `TrickleBedReactor`. `fuel_oil_blend` blends its products, and any cutter, in a `BlendPool` with the VLSFO specs. Like the hydrotreater it is a library, not a palette operation. Its rate constants are **illustrative**.

@@ -34,3 +34,26 @@ Invariants (do not weaken them):
 - Recycle at fixed catalyst and T LOWERS per-pass conversion (a recycle
   reactor is less efficient than plug flow); what it buys is selectivity.
 - Full-unit tests compile 2-6 min each: slow.
+
+## The two-stage hydrocracker (`two_stage.TwoStageHydrocracker`)
+
+A subclass of `Hydrocracker`: stage 1 = pretreat + cracking on fresh feed;
+stage 2 = cracking beds on the UCO only (own `stage2_kinetics`, so its own
+`K_N`/`K_nh3`). `gas_loop="shared"` (one HPS/loop, both effluents meet at
+it) or `"separate"` (second loop, own makeup to `stage2_h2_oil`, optional
+`P_stage2`). Series flow stays `Hydrocracker`; other options are settings.
+
+Invariants (do not weaken them):
+- Always a UCO recycle (`uco_recycle` in (0, 1]); the UCO tear starts at half
+  the fresh feed's UCO cuts (`_uco_z0`) -- from zero, stage 2's first pass has
+  no liquid.
+- Both stages hold bed inlets and solve their quench as gas-tear unknowns;
+  `quench_crack` must be None. Don't put all of a stage's catalyst in one
+  unquenched bed in a test: it runs away (T_out inf, NaN downstream).
+- `K_nh3` is 0 by default for both stages: only organic-N inhibition tells
+  the stages apart until someone sets it.
+- Cracked-product SG/volume use stage 1's `dKw` (the "cracked" attribute has
+  no stage); elements are exact. `target` shifts stage 1's T only.
+- The base hooks it relies on: `_THETA_SKIP`, `_crack_beds(kinetics=,
+  reactor=)`, `_uco_z0`, `o["props_stream"]`, `_result`. Keep them.
+- Whole-unit checks are by hand: `tests/reference/two_stage_hydrocracker_check.py`.

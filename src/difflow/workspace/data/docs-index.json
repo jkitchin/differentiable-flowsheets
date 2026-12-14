@@ -1,5 +1,5 @@
 {
- "n_sections": 1316,
+ "n_sections": 1319,
  "sections": [
   {
    "anchor": "agents-the-difflow-mcp-server",
@@ -10188,7 +10188,7 @@
    "targets": [
     "refinery-hydrocracker-results"
    ],
-   "text": "Feeds: the LVGO + HVGO of a `VacuumColumn` on the idealized atmospheric residue (`vacuum.atmospheric_residue`, 150 kg/s of crude) of two test crudes, both characterized with a heavy end and the #305 composition -- the light crude of the composition section (SG 0.86, 1.8 wt% S, 1500 wppm N) and a heavy one (SG 0.93, 3.0 wt% S, 2500 wppm N). The VDU products carry every cut at some trace level; the unit keeps 28 (light) and 26 (heavy) cuts and drops 1.7e-4 and 2.4e-4 of the feed mass (`dropped_mass_fraction`). Defaults otherwise (the heavy VGO with 365 \u00b0C cracking inlets: at 380 \u00b0C its beds run away).\n\n| | light VGO, once-through | light VGO, 60 % UCO recycle | heavy VGO, once-through |\n|---|---|---|---|\n| fresh feed | 45.1 kg/s; 2.91 wt% S, 2214 wppm N | same | 48.5 kg/s; 4.10 wt% S, 2948 wppm N |\n| to the cracker | 137 wppm S, 0.012 wppm N | 89 wppm S, 0.008 wppm N | 1.2 wppm S, < 0.001 wppm N |\n| WABT pretreat / cracking | 400.5 / 395.0 \u00b0C | 399.8 / 390.9 \u00b0C | 423.3 / 379.0 \u00b0C |\n| bed rises, cracking | 28.0, 26.2, 22.5, 19.8, 18.8 K | 16.3, 17.3, 16.6, 15.8, 15.8 K | 22.9, 23.3, 21.4, 19.7, 19.3 K |\n| conversion (370 \u00b0C+), per pass / overall | 68.8 / 68.8 % | 46.7 / 68.7 % | 45.4 / 45.4 % |\n| off-gas, LPG (wt%) | 1.07, 1.24 | 1.22, 1.07 | 1.24, 1.23 |\n| light, heavy naphtha (wt%) | 2.56, 10.43 | 2.20, 9.23 | 0.98, 5.58 |\n| kerosene, diesel (wt%) | 24.52, 30.93 | 22.99, 33.97 | 14.90, 23.17 |\n| UCO bleed (wt%) | 29.48 | 29.60 | 52.10 |\n| naphtha / middle distillate | 0.234 | 0.201 | 0.172 |\n| chemical H2 | 278 Nm\u00b3/m\u00b3 (1649 scf/bbl, 2.69 wt%) | 264 Nm\u00b3/m\u00b3 (1569 scf/bbl) | 312 Nm\u00b3/m\u00b3 (1853 scf/bbl) |\n| kerosene SG; diesel SG, cetane index | 0.789; 0.840, 65.6 | 0.790; 0.842, 65.4 | 0.830; 0.883, 47.2 |\n| UCO BMCI | 33.1 | 34.0 | 50.1 |\n| closure (worst of mass, C, H, S, N) | 2e-15 | 2e-12 | 1e-15 |\n| tears | gas 2e-13 | gas 2e-13; UCO 8.3e-10 relative, 13 Anderson passes | gas 1e-13 |"
+   "text": "```{note}\n**This table predates the `D(k)` correction (December 2026) and has not been recomputed.** The correction made species uniform in `theta`, and `a0` was raised from 1 to 2 to keep a middle-distillate slate. On the straight-run VGO of `tests/refinery/test_hydrocracking.py` (defaults, once-through), the per-pass conversion moved from 69.0 to 65.8 %, chemical H2 from 1646 to 1626 scf/bbl, naphtha from 13.0 to 11.4 wt%, kerosene from 24.8 to 20.6 wt% and diesel from 29.1 to 30.3 wt%. Expect shifts of that size in the columns below.\n```\n\nFeeds: the LVGO + HVGO of a `VacuumColumn` on the idealized atmospheric residue (`vacuum.atmospheric_residue`, 150 kg/s of crude) of two test crudes, both characterized with a heavy end and the #305 composition -- the light crude of the composition section (SG 0.86, 1.8 wt% S, 1500 wppm N) and a heavy one (SG 0.93, 3.0 wt% S, 2500 wppm N). The VDU products carry every cut at some trace level; the unit keeps 28 (light) and 26 (heavy) cuts and drops 1.7e-4 and 2.4e-4 of the feed mass (`dropped_mass_fraction`). Defaults otherwise (the heavy VGO with 365 \u00b0C cracking inlets: at 380 \u00b0C its beds run away).\n\n| | light VGO, once-through | light VGO, 60 % UCO recycle | heavy VGO, once-through |\n|---|---|---|---|\n| fresh feed | 45.1 kg/s; 2.91 wt% S, 2214 wppm N | same | 48.5 kg/s; 4.10 wt% S, 2948 wppm N |\n| to the cracker | 137 wppm S, 0.012 wppm N | 89 wppm S, 0.008 wppm N | 1.2 wppm S, < 0.001 wppm N |\n| WABT pretreat / cracking | 400.5 / 395.0 \u00b0C | 399.8 / 390.9 \u00b0C | 423.3 / 379.0 \u00b0C |\n| bed rises, cracking | 28.0, 26.2, 22.5, 19.8, 18.8 K | 16.3, 17.3, 16.6, 15.8, 15.8 K | 22.9, 23.3, 21.4, 19.7, 19.3 K |\n| conversion (370 \u00b0C+), per pass / overall | 68.8 / 68.8 % | 46.7 / 68.7 % | 45.4 / 45.4 % |\n| off-gas, LPG (wt%) | 1.07, 1.24 | 1.22, 1.07 | 1.24, 1.23 |\n| light, heavy naphtha (wt%) | 2.56, 10.43 | 2.20, 9.23 | 0.98, 5.58 |\n| kerosene, diesel (wt%) | 24.52, 30.93 | 22.99, 33.97 | 14.90, 23.17 |\n| UCO bleed (wt%) | 29.48 | 29.60 | 52.10 |\n| naphtha / middle distillate | 0.234 | 0.201 | 0.172 |\n| chemical H2 | 278 Nm\u00b3/m\u00b3 (1649 scf/bbl, 2.69 wt%) | 264 Nm\u00b3/m\u00b3 (1569 scf/bbl) | 312 Nm\u00b3/m\u00b3 (1853 scf/bbl) |\n| kerosene SG; diesel SG, cetane index | 0.789; 0.840, 65.6 | 0.790; 0.842, 65.4 | 0.830; 0.883, 47.2 |\n| UCO BMCI | 33.1 | 34.0 | 50.1 |\n| closure (worst of mass, C, H, S, N) | 2e-15 | 2e-12 | 1e-15 |\n| tears | gas 2e-13 | g"
   },
   {
    "anchor": "planning-hcublock",
@@ -10218,16 +10218,45 @@
    "targets": [
     "refinery-hydrocracker-not-done"
    ],
-   "text": "- **The yield-versus-conversion cross-check is not done.** It needs the published numbers of Laxminarasimhan et al. (1996) (or Mohanty et al. 1991's plant comparison) with their parameters; neither paper could be reached, so nothing is reproduced and no agreement is claimed. The model's trends are tested (below); its absolute slate is illustrative.\n- **No example notebook** (VDU -> hydrocracker -> jet/ULSD pools). The pieces were checked when written: a VDU VGO feeds the unit, and `product_stream`/`product_char` feed `BlendComponent.from_stream`.\n- **The fractionator is not a column** (above), so no duties; jet smoke and freeze points are not computed.\n- **Deactivation** is the `activity` multiplier of either catalyst, a differentiable parameter that `difflow.reconciliation.tracking` can track; not wired up or demonstrated.\n- **Not a difflow `Flowsheet` object**: both tears are the unit's own.\n- Out of scope (as the issue says): residue hydrocracking, hydrogen-network optimisation, cycle-length optimisation, dynamics; two-stage units are not built (the pieces would compose).\n\n(refinery-residue)="
+   "text": "- **The yield-versus-conversion cross-check is not done.** It needs the published numbers of Laxminarasimhan et al. (1996) (or Mohanty et al. 1991's plant comparison) with their parameters; neither paper could be reached, so nothing is reproduced and no agreement is claimed. The model's trends are tested (below); its absolute slate is illustrative.\n- **No example notebook** (VDU -> hydrocracker -> jet/ULSD pools). The pieces were checked when written: a VDU VGO feeds the unit, and `product_stream`/`product_char` feed `BlendComponent.from_stream`.\n- **The fractionator is not a column** (above), so no duties; jet smoke and freeze points are not computed.\n- **Deactivation** is the `activity` multiplier of either catalyst, a differentiable parameter that `difflow.reconciliation.tracking` can track; not wired up or demonstrated.\n- **Not a difflow `Flowsheet` object**: both tears are the unit's own.\n- Out of scope (as the issue says): residue hydrocracking, hydrogen-network optimisation, cycle-length optimisation, dynamics; two-stage units are not built (the pieces would compose).\n\n(refinery-residue)=\n(refinery-two-stage-hydrocracker)="
+  },
+  {
+   "anchor": "the-two-stage-hydrocracker",
+   "heading": "The two-stage hydrocracker",
+   "path": "Refinery Unit Operations > The two-stage hydrocracker",
+   "source": "unit-operations-refinery.md",
+   "targets": [
+    "refinery-residue",
+    "refinery-two-stage-hydrocracker"
+   ],
+   "text": "`difflow_refinery.hydrocracking.TwoStageHydrocracker` is the other common hydrocracker layout. The series-flow [hydrocracker](#refinery-hydrocracker) sends the unconverted oil back to the cracking reactor that also takes the pretreat effluent, NH3 and H2S included. Here the UCO goes to a second cracking reactor of its own, which sees only scrubbed gas, so it cracks nearly free of organic nitrogen, NH3 and H2S. It is built from the same pieces as `Hydrocracker` (it is a subclass) and, like it, is a library, not a palette operation.\n\n<!-- doc-test: skip: a two-stage solve compiles for minutes -->\n```python\nfrom difflow_refinery.hydrocracking import TwoStageHydrocracker, TwoStageHydrocrackerParams\n\nhcu = TwoStageHydrocracker(char, vgo, TwoStageHydrocrackerParams(uco_recycle=0.97, gas_loop=\"shared\"))\nres = hcu.solve(vgo)\nres.outputs[\"stage1.conversion\"], res.outputs[\"stage2.conversion\"], res.outputs[\"conversion.overall\"]\nres.stage2                                   # the second cracking reactor's ReactorResult\n```\n\n```\nfresh VGO -> [pretreat beds] -> [stage 1 cracking beds] --+\n                                                           +-> HPS -> fractionator -> off-gas, LPG, LN, HN, kerosene, diesel\nUCO recycle -> [stage 2 cracking beds] --------------------+                |\n     ^                                                                     |\n     +------------------------------------------ UCO bottoms <-------------+-> UCO bleed\n```\n\n**Layouts and settings.** Both layouts exist in difflow: series flow is `Hydrocracker`, two-stage is `TwoStageHydrocracker`. The other choices are settings of the two-stage unit, not separate units:"
+  },
+  {
+   "anchor": "checks",
+   "heading": "Checks",
+   "path": "Refinery Unit Operations > The two-stage hydrocracker > Checks",
+   "source": "unit-operations-refinery.md",
+   "targets": [
+    "refinery-two-stage-hydrocracker-checks"
+   ],
+   "text": "`tests/refinery/test_hydrocracking_two_stage.py` checks every input-validation path and one pass round the gas loop of each layout (finite, right shape). The whole-unit solve compiles for minutes, so it is checked by hand with `tests/reference/two_stage_hydrocracker_check.py`: series flow, two-stage shared and two-stage separate on one straight-run VGO at the same recycle fraction, then a reverse-mode gradient against a central difference.\n\nResults of that script are not yet recorded here.\n\n(refinery-two-stage-hydrocracker-not-done)="
+  },
+  {
+   "anchor": "what-is-not-done",
+   "heading": "What is not done",
+   "path": "Refinery Unit Operations > The two-stage hydrocracker > What is not done",
+   "source": "unit-operations-refinery.md",
+   "targets": [
+    "refinery-two-stage-hydrocracker-not-done"
+   ],
+   "text": "- **No planning block**: `hcu_block` wraps the series-flow unit only.\n- **No dynamic model**: the dynamic hydrocracker is series flow.\n- **No example notebook** comparing the two layouts yet.\n- Every cracking constant is illustrative, as for `Hydrocracker`; the comparison between layouts shows the model's structure, not a plant's."
   },
   {
    "anchor": "residue-desulfurization-and-fuel-oil",
    "heading": "Residue desulfurization and fuel oil",
    "path": "Refinery Unit Operations > Residue desulfurization and fuel oil",
    "source": "unit-operations-refinery.md",
-   "targets": [
-    "refinery-residue"
-   ],
+   "targets": [],
    "text": "`difflow_refinery.residue` is the route from an atmospheric residue to a very-low-sulfur fuel oil (VLSFO, 0.50 wt% S). Its unit, `ResidueDesulfurizer`, is an atmospheric-residue desulfurizer (ARDS/RDS) built on the shared hydroprocessing blocks ([above](#refinery-hydroprocessing)): the hydrotreating kinetics with residue constants, plus refractory residue sulfur, hydrodemetallization (HDM) of Ni+V, CCR reduction and a small residue conversion, in the same `TrickleBedReactor`. `fuel_oil_blend` blends its products, and any cutter, in a `BlendPool` with the VLSFO specs. Like the hydrotreater it is a library, not a palette operation. Its rate constants are **illustrative**.\n\n```python\nimport difflow_refinery as dr\nfrom difflow_refinery.residue import ResidueDesulfurizer, RDSParams, fuel_oil_blend\n\nchar = dr.characterize(assay, composition=True)     # sulfur, CCR and Ni+V per cut; the #305 composition is required\nresidue = cdu.last_result.products[\"residue\"]                     # or residue.atmospheric_residue_cut(char, kg_s)\nrds = ResidueDesulfurizer(char, residue, RDSParams(T_in=(373.0 + 273.15,)))\nres = rds.solve(residue)\nprint(res.table())\n\nfo = fuel_oil_blend([res.blend_component(\"residue\"), res.blend_component(\"distillate\")],\n                    [res.volume(\"residue\"), res.volume(\"distillate\")])\nfo.properties[\"S_ppm\"], fo.margins                    # 0.31 wt% S, every VLSFO spec met\n```\n\n```\natmospheric residue --+--> [bed 1] --quench--> [bed 2] --quench--> [bed 3] --> product separation --+--> gas: H2, H2S, NH3, C1-C5, water\n                      |                                                                             +--> distillate (cuts below 350 C)\ntreat gas ------------+                                                                             +--> desulfurized residue\n                                                                    fuel oil pool  <-- desulfurized residue + distillate (+ cutters)\n```\n\n(refinery-residue-route)="
   },
   {
