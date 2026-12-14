@@ -3185,33 +3185,33 @@ Tests check the code, not the physics, so these comparisons are scripts run by h
 
 This validates the lumping forms, not the unit's constants: Ayafor's parameters belong to one catalyst, one heavy crude and LHSV 0.5, and the unit's defaults are not them.
 
-**The whole units against published ranges.** `tests/reference/hydrocracker_literature_check.py` solves both layouts on the straight-run VGO of the [two-stage checks](#refinery-two-stage-hydrocracker-checks): 370--560 °C, 50 kg/s, from a crude of SG 0.86 with 1.8 wt% S and 1500 wppm N. Unit defaults are used otherwise (150 bar, 1500 Nm³/m³, LHSV 1.5 h⁻¹, cracking inlets 380 °C). It runs four cases:
+**The whole units against published ranges.** `tests/reference/hydrocracker_literature_check.py` solves both layouts on the straight-run VGO of the [two-stage checks](#refinery-two-stage-hydrocracker-checks): 370--560 °C, 50 kg/s, from a crude of SG 0.86 with 1.8 wt% S and 1500 wppm N. Unit defaults are used otherwise (150 bar, 1500 Nm³/m³, LHSV 1.5 h⁻¹, cracking inlets 380 °C). It runs five cases:
 
 - `once`: series flow, once through.
 - `clg`: series flow with `uco_recycle = 0.833`. That is the recycle fraction that, at the 60 % per pass of a published single-stage recycle design (C17: 90 % conversion, ~60 % per pass, 18 000 BPSD UCO on 36 000 BPSD fresh), gives 90 % overall and recycle/fresh 0.5.
-- `clg400`: the same with 400 °C cracking inlets.
-- `two`: the two-stage defaults.
+- `clg400`: the same with 400 °C cracking inlets (it does not solve: see below).
+- `two`, `sep`: the two-stage defaults, with a shared loop and with separate loops.
 
 No constant was tuned to these numbers.
 
-| | published | series, once-through | series, `clg` | series, `clg400` | two-stage |
-|---|---|---|---|---|---|
-| conversion per pass | once-through 30--80 % (C13), 40--60 % (C17); recycle design ~60 % (C17); stage 1 40--60 %, stage 2 50--80 % (C19, C20) | 65.8 % | 22.1 % | pending | stage 1 64.5 %, stage 2 66.7 % (whole unit 65.6 %) |
-| overall conversion | 90 % (C17, recycle); ~99 % (two-stage, recycle to extinction) | 65.8 % | 62.9 % | pending | 98.5 % |
-| recycle / fresh | 0.25--0.70 by volume (C13); 0.5 (C17); CFR 1.3--1.6 (C16) | 0 | 1.85 | pending | 0.50 |
-| chemical H2 | 1000--2000 scf/bbl mild, 2000--3000 severe (C14); 2080 scf/bbl two-stage pilot (C18) | 1626 | 1463 | pending | 2028 |
-| C5+ liquid, vol% of feed | 110 (C18, at 58 % per pass) | 108.3 | 107.3 | pending | 111.3 |
-| cracking-bed rise | treating beds 28--42 K by guideline; cracking beds held lower (C13 and AFPM answer books) | 18--27 K | 7--10 K | pending | 15--18 K stage 1, 8--23 K stage 2 |
-| organic N to the cracker | below 20 ppm (C19); 20--60 ppmw typical slip (AFPM 2019) | 0.012 wppm | 0.006 wppm | pending | 0.031 wppm (stage 2: 0.012) |
-| diesel cetane | CCI above 70 for heavy diesel (C16 pilot) | 66.1 (CI, D4737) | 65.7 | pending | 65.8 |
-| kerosene aromatics | 10.6 (two-stage) vs 14.2 (single-stage) wt% monoaromatics (C16) | 19.1 vol% | 20.5 vol% | pending | 20.2 vol% |
-| kerosene + diesel, wt% of feed | -- | 51.0 | 51.1 | pending | 77.7 |
+| | published | series, once-through | series, `clg` | two-stage |
+|---|---|---|---|---|
+| conversion per pass | once-through 30--80 % (C13), 40--60 % (C17); recycle design ~60 % (C17); stage 1 40--60 %, stage 2 50--80 % (C19, C20) | 65.8 % | 22.1 % | stage 1 64.5 %, stage 2 66.7 % (whole unit 65.6 %) |
+| overall conversion | 90 % (C17, recycle); ~99 % (two-stage, recycle to extinction) | 65.8 % | 62.9 % | 98.5 % |
+| recycle / fresh | 0.25--0.70 by volume (C13); 0.5 (C17); CFR 1.3--1.6 (C16) | 0 | 1.85 | 0.50 |
+| chemical H2 | 1000--2000 scf/bbl mild, 2000--3000 severe (C14); 2080 scf/bbl two-stage pilot (C18) | 1626 | 1463 | 2028 |
+| C5+ liquid, vol% of feed | 110 (C18, at 58 % per pass) | 108.3 | 107.3 | 111.3 |
+| cracking-bed rise | treating beds 28--42 K by guideline; cracking beds held lower (C13 and AFPM answer books) | 18--27 K | 7--10 K | 15--18 K stage 1, 8--23 K stage 2 |
+| organic N to the cracker | below 20 ppm (C19); 20--60 ppmw typical slip (AFPM 2019) | 0.012 wppm | 0.006 wppm | 0.031 wppm (stage 2: 0.012) |
+| diesel cetane | CCI above 70 for heavy diesel (C16 pilot) | 66.1 (CI, D4737) | 65.7 | 65.8 |
+| kerosene aromatics | 10.6 (two-stage) vs 14.2 (single-stage) wt% monoaromatics (C16) | 19.1 vol% | 20.5 vol% | 20.2 vol% |
+| kerosene + diesel, wt% of feed | -- | 51.0 | 51.1 | 77.7 |
 
 What agrees: the once-through unit sits inside every published range it can be compared with. That covers conversion, H2 (mid-range for a mild unit), C5+ volume gain (108 against 110 vol%) and bed rises below the treating-bed guideline.
 
 What does not agree, and why:
 
-- **Series flow with recycle at the same temperature.** At the design's recycle fraction the series unit reaches 22 % per pass and 63 % overall, not 60 and 90, and recycles 1.85 times the fresh feed rather than 0.5. Its catalyst amount and temperature were set for once-through operation (about 66 % at 380 °C). Recycling the UCO into the same catalyst has two effects. The catalyst sees about twice the liquid, which in an isothermal first-order version of the same kinetics alone cuts per-pass conversion from 66 to 44 %. That figure is the same with all four published lumping parameter sets (C12, C23, Naderi, Boosari), so it is not a property of these constants. The beds also run cooler: the cracking WABT falls 8.6 K because a diluted feed releases less heat per kg. A real recycle unit is designed with more catalyst or a higher temperature. The `clg400` column (the same at 400 °C) is still being computed.
+- **Series flow with recycle at the same temperature.** At the design's recycle fraction the series unit reaches 22 % per pass and 63 % overall, not 60 and 90, and recycles 1.85 times the fresh feed rather than 0.5. Its catalyst amount and temperature were set for once-through operation (about 66 % at 380 °C). Recycling the UCO into the same catalyst has two effects. The catalyst sees about twice the liquid, which in an isothermal first-order version of the same kinetics alone cuts per-pass conversion from 66 to 44 %. That figure is the same with all four published lumping parameter sets (C12, C23, Naderi, Boosari), so it is not a property of these constants. The beds also run cooler: the cracking WABT falls 8.6 K because a diluted feed releases less heat per kg. A real recycle unit is designed with more catalyst or a higher temperature. Raising the temperature alone does not get there: the same case at 400 °C inlets (`clg400` in the script) does not solve, because the first cracking bed runs away on the first pass. A recycle design needs more catalyst in more beds, as the two-stage defaults below have.
 - **The pretreat removes too much nitrogen.** It leaves 0.01--0.03 wppm against a typical 20--60 ppmw. With the default constants, organic-N inhibition of the cracking beds therefore plays almost no part. In the two-stage unit, the difference between the stages is stage 2's `activity` instead.
 - **Kerosene aromatics are high and cetane slightly low.** Cracked products take their saturation from a Watson K shift (`dKw = 0.3`), not from aromatics hydrogenation kinetics in the cracking beds. For the same reason the model does not reproduce the lower kerosene aromatics of the two-stage pilot (C16): both layouts give 19--20 vol%.
 
