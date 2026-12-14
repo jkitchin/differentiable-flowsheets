@@ -3215,7 +3215,7 @@ What does not agree, and why:
 - **The pretreat removes too much nitrogen.** It leaves 0.01--0.03 wppm against a typical 20--60 ppmw. With the default constants, organic-N inhibition of the cracking beds therefore plays almost no part. In the two-stage unit, the difference between the stages is stage 2's `activity` instead.
 - **Kerosene aromatics are high and cetane slightly low.** Cracked products take their saturation from a Watson K shift (`dKw = 0.3`), not from aromatics hydrogenation kinetics in the cracking beds. For the same reason the model does not reproduce the lower kerosene aromatics of the two-stage pilot (C16): both layouts give 19--20 vol%.
 
-**The two-stage unit at its defaults** matches every range it can be compared with. Stage 1 converts 64.5 % (40--60 % published) and stage 2 66.7 % per pass (50--80 %). Overall conversion is 98.5 % with a 1.5 wt% bleed, the recycle is 0.50 times the fresh feed (CFR 1.5), chemical H2 is 2028 scf/bbl (2080 in the pilot of C18), and C5+ liquid is 111 vol% (110 in C18). Stage 2 sees no NH3 and 670 Pa of H2S, against 0.31 bar of NH3 and 1.84 bar of H2S at stage 1's inlet. Middle distillate is 77.7 wt% of the fresh feed, against 51 % for the once-through series unit; the published pilot comparison (C16) shows two-stage making more middle distillate at no higher H2. These numbers are not independent of the defaults: stage 2's catalyst amount and activity were chosen (with an isothermal estimate, then this solve) to put its per-pass conversion in the published range. What the model predicts on its own is the rest: the recycle ratio, the hydrogen, the volume gain, the slate and the bed temperatures.
+**The two-stage unit at its defaults** matches every range it can be compared with. Stage 1 converts 64.5 % (40--60 % published) and stage 2 66.7 % per pass (50--80 %). Overall conversion is 98.5 % with a 1.5 wt% bleed, the recycle is 0.50 times the fresh feed (CFR 1.5), chemical H2 is 2028 scf/bbl (2080 in the pilot of C18), and C5+ liquid is 111 vol% (110 in C18). Stage 2 sees no NH3 and 670 Pa of H2S, against 0.31 bar of NH3 and 1.84 bar of H2S at stage 1's inlet. Middle distillate is 77.7 wt% of the fresh feed, against 51 % for the once-through series unit; the published pilot comparison (C16) shows two-stage making more middle distillate at no higher H2. These numbers are not independent of the defaults: stage 2's catalyst amount and activity were chosen (with an isothermal estimate, then this solve) to put its per-pass conversion in the published range. What the model predicts on its own is the rest: the recycle ratio, the hydrogen, the volume gain, the slate and the bed temperatures. With separate loops (1500 Nm³/m³ each), stage 1 reproduces the once-through series unit exactly: cracking WABT 667.6 K and bed rises 26.7/25.1/21.7/19.2/18.2 K, both times. That is a check of the layout, since loop 1 is then the series unit's loop. Stage 2 then converts 75.9 % per pass and sees 0.005 Pa of H2S. Overall conversion is 98.7 %, the recycle is 0.43 times the fresh feed, and chemical H2 is 2046 scf/bbl.
 
 
 (refinery-hydrocracker-planning)=
@@ -3329,7 +3329,26 @@ Changing a setting that fixes the unit's shape (`gas_loop`, the bed counts, the 
 
 `tests/refinery/test_hydrocracking_two_stage.py` checks every input-validation path and one pass round the gas loop of each layout (finite, right shape). The whole-unit solve compiles for minutes, so it is checked by hand with `tests/reference/two_stage_hydrocracker_check.py`: series flow, two-stage shared and two-stage separate on one straight-run VGO at the same recycle fraction, then a reverse-mode gradient against a central difference.
 
-Results of that script are not yet recorded here.
+Results, on the straight-run VGO of that script (370--560 °C, 50 kg/s), defaults:
+
+| | shared loop | separate loops (1500 + 1500 Nm³/m³) |
+|---|---|---|
+| converged; solve time (4-core CPU, includes compile) | yes; 590 s | yes; 564 s |
+| UCO tear: relative residual, Anderson steps | 2.1e-10, 15 | 1.6e-10, 14 |
+| gas tear residual | 2.1e-13 | 5.4e-12 |
+| worst of mass, C, H, S, N closure | 3.6e-12 | 9.6e-12 |
+| conversion: stage 1 / stage 2 per pass / overall | 64.5 / 66.7 / 98.5 % | 65.8 / 75.9 / 98.7 % |
+| NH3, H2S at stage 1's inlet | 0.31 bar, 1.84 bar | 0.78 bar, 4.70 bar |
+| NH3, H2S at stage 2's inlet | 0, 670 Pa | 0, 0.005 Pa |
+| organic N into stage 2 | 0.012 wppm | 0.004 wppm |
+| WABT stage 1 / stage 2 | 663.9 / 646.0 K | 667.6 / 641.2 K |
+| UCO recycle / fresh feed | 0.50 | 0.43 |
+| chemical H2 | 2028 scf/bbl | 2046 scf/bbl |
+| off-gas, LPG, LN, HN, kerosene, diesel, bleed (wt%) | 1.1, 3.4, 4.7, 11.9, 31.1, 46.6, 1.5 | 1.2, 3.4, 4.8, 12.2, 31.7, 46.0, 1.3 |
+
+The structural checks hold. Stage 2 sees no NH3 and, with a separate loop, no H2S (the shared loop recycles the 1 % of H2S the amine leaves). The organic N into stage 2 is the pretreat's leftover, further hydrotreated. With separate loops, stage 1 is the series once-through unit to every digit printed. The [Validation](#refinery-hydrocracker-validation) section compares these numbers with published ones.
+
+The gradient check in the script (`d diesel yield / d T_stage2`, reverse mode against a central difference) has **not** been run on these defaults: each gradient of the UCO tear's adjoint costs as much again as several solves.
 
 (refinery-two-stage-hydrocracker-not-done)=
 ### What is not done

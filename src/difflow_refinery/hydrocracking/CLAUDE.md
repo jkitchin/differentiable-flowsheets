@@ -74,6 +74,9 @@ Invariants (do not weaken them):
   no stage); elements are exact. `target` shifts stage 1's T only.
 - The base hooks it relies on: `_THETA_SKIP`, `_crack_beds(kinetics=,
   reactor=)`, `_uco_z0`, `o["props_stream"]`, `_result`. Keep them.
+- Defaults converge (shared 590 s, 15 Anderson steps; separate 564 s, 14) to
+  98.5/98.7 % overall, CFR 1.5/1.43, 2028/2046 scf/bbl, closure 1e-11.
+  Separate loops at 1500+1500 reproduce the series once-through stage 1 exactly.
 - Whole-unit checks are by hand: `tests/reference/two_stage_hydrocracker_check.py`
   (convergence, balances) and `tests/reference/hydrocracker_literature_check.py`
   (both layouts against published ranges, recorded in the docs' Validation).
