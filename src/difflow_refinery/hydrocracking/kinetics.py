@@ -236,7 +236,7 @@ class HCKineticParams(ParamsMixin):
     T_low: float = 111.66
     T_high: float = 873.15
     alpha: float = 0.55
-    a0: float = 1.0
+    a0: float = 2.0
     a1: float = 0.2
     delta: float = 0.02
     K_N: float = 1.0
