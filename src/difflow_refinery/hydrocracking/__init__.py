@@ -23,8 +23,8 @@ from difflow_refinery.hydrocracking.kinetics import (
 from difflow_refinery.hydrocracking.unit import (
     OUTPUT_UNITS, Hydrocracker, HydrocrackerConvergenceWarning, HydrocrackerParams, HydrocrackerResult, bmci)
 from difflow_refinery.hydrocracking.two_stage import (
-    GAS_LOOPS, TWO_STAGE_C_NH3_REF, TWO_STAGE_K_NH3, TWO_STAGE_OUTPUT_UNITS, TwoStageHydrocracker,
-    TwoStageHydrocrackerParams, TwoStageHydrocrackerResult, two_stage_catalyst)
+    GAS_LOOPS, STAGE2_ACTIVITY, TWO_STAGE_OUTPUT_UNITS, TwoStageHydrocracker,
+    TwoStageHydrocrackerParams, TwoStageHydrocrackerResult, stage2_catalyst)
 
 __all__ = [
     "feed", "fixed_point", "fractionator", "kinetics", "two_stage", "unit",
@@ -34,5 +34,5 @@ __all__ = [
     "OUTPUT_UNITS", "Hydrocracker", "HydrocrackerConvergenceWarning", "HydrocrackerParams",
     "HydrocrackerResult", "bmci",
     "GAS_LOOPS", "TWO_STAGE_OUTPUT_UNITS", "TwoStageHydrocracker", "TwoStageHydrocrackerParams",
-    "TwoStageHydrocrackerResult", "TWO_STAGE_K_NH3", "TWO_STAGE_C_NH3_REF", "two_stage_catalyst",
+    "TwoStageHydrocrackerResult", "STAGE2_ACTIVITY", "stage2_catalyst",
 ]

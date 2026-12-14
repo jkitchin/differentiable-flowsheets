@@ -55,15 +55,15 @@ Invariants (do not weaken them):
 - Both stages hold bed inlets and solve their quench as gas-tear unknowns;
   `quench_crack` must be None. Don't put all of a stage's catalyst in one
   unquenched bed in a test: it runs away (T_out inf, NaN downstream).
-- Both stages default to `two_stage_catalyst()`: `K_nh3 = 0.3` m^3/mol and
-  `k_max` x (1 + 0.3 x 10) = 3.2e-6, so stage 1 (~10 mol/m^3 liquid NH3)
-  cracks about as the series calibration does and NH3-free stage 2 ~4x
-  faster; `T_stage2` 360 C (20 K below stage 1; pilot gap 19-31 K, C18).
-  ILLUSTRATIVE: no readable hydrocracking K_NH3 exists. The series-flow
-  `Hydrocracker` keeps K_nh3 = 0 (its k_max already holds the NH3 penalty).
-  Do NOT put K_nh3 on stage 1 alone: that makes stage 1 weaker than the
-  calibrated series unit. Without any NH3 term the pretreat leaves ~0.01
-  wppm N and nothing makes stage 2 the stronger stage.
+- Stage 1 keeps the series catalyst (`K_nh3 = 0`; its k_max already holds
+  the NH3 penalty); stage 2 is `stage2_catalyst()` = activity 8 (~55 K at
+  E 130, ILLUSTRATIVE), `T_stage2` 370 C, `lhsv_stage2` 1.0, and the shared
+  loop's `h2_oil` 2000 with `stage2_gas` 0.2. Tried and rejected: K_nh3 on
+  stage 1 with k_max x4 (quench dilutes NH3 down the beds; lower beds run hot,
+  stage 1 quench took 84 % of the gas, pretreat starved, UCO tear went NaN);
+  activity ~4 at 360 C with 1500 Nm3/m3 (stage 2 ~11 %/pass, UCO grows past
+  130 kg/s, same starvation). A NaN UCO step costs minutes: diagnose by
+  stepping `_gas_loop` by hand, not by waiting on `solve`.
 - Cracked-product SG/volume use stage 1's `dKw` (the "cracked" attribute has
   no stage); elements are exact. `target` shifts stage 1's T only.
 - The base hooks it relies on: `_THETA_SKIP`, `_crack_beds(kinetics=,
