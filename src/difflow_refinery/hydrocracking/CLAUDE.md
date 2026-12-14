@@ -55,13 +55,19 @@ Invariants (do not weaken them):
 - Both stages hold bed inlets and solve their quench as gas-tear unknowns;
   `quench_crack` must be None. Don't put all of a stage's catalyst in one
   unquenched bed in a test: it runs away (T_out inf, NaN downstream).
-- Stage 1's `crack_kinetics` defaults to `K_nh3 = STAGE1_K_NH3` (0.2
-  m^3/mol, ILLUSTRATIVE: a 2-4x slowdown at stage 1's 5-14 mol/m^3 liquid
-  NH3); stage 2 and the series-flow `Hydrocracker` keep 0. Without it the
-  pretreat leaves ~0.005 wppm N and nothing makes NH3-free stage 2 the
-  stronger one.
+- Both stages default to `two_stage_catalyst()`: `K_nh3 = 0.3` m^3/mol and
+  `k_max` x (1 + 0.3 x 10) = 3.2e-6, so stage 1 (~10 mol/m^3 liquid NH3)
+  cracks about as the series calibration does and NH3-free stage 2 ~4x
+  faster; `T_stage2` 360 C (20 K below stage 1; pilot gap 19-31 K, C18).
+  ILLUSTRATIVE: no readable hydrocracking K_NH3 exists. The series-flow
+  `Hydrocracker` keeps K_nh3 = 0 (its k_max already holds the NH3 penalty).
+  Do NOT put K_nh3 on stage 1 alone: that makes stage 1 weaker than the
+  calibrated series unit. Without any NH3 term the pretreat leaves ~0.01
+  wppm N and nothing makes stage 2 the stronger stage.
 - Cracked-product SG/volume use stage 1's `dKw` (the "cracked" attribute has
   no stage); elements are exact. `target` shifts stage 1's T only.
 - The base hooks it relies on: `_THETA_SKIP`, `_crack_beds(kinetics=,
   reactor=)`, `_uco_z0`, `o["props_stream"]`, `_result`. Keep them.
-- Whole-unit checks are by hand: `tests/reference/two_stage_hydrocracker_check.py`.
+- Whole-unit checks are by hand: `tests/reference/two_stage_hydrocracker_check.py`
+  (convergence, balances) and `tests/reference/hydrocracker_literature_check.py`
+  (both layouts against published ranges, recorded in the docs' Validation).

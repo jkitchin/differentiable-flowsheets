@@ -1,0 +1,107 @@
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 560' width='1000' height='560' role='img' aria-label='Series-flow hydrocracker (Hydrocracker)'>
+<title>Series-flow hydrocracker (Hydrocracker)</title>
+<defs><marker id='a1f4e79' viewBox='0 0 10 10' refX='8' refY='5' markerWidth='6.5' markerHeight='6.5' orient='auto'><path d='M0,0 L10,5 L0,10 z' fill='#1f4e79'/></marker><marker id='a2e7d32' viewBox='0 0 10 10' refX='8' refY='5' markerWidth='6.5' markerHeight='6.5' orient='auto'><path d='M0,0 L10,5 L0,10 z' fill='#2e7d32'/></marker><marker id='ab5651d' viewBox='0 0 10 10' refX='8' refY='5' markerWidth='6.5' markerHeight='6.5' orient='auto'><path d='M0,0 L10,5 L0,10 z' fill='#b5651d'/></marker></defs>
+<rect width='100%' height='100%' fill='white'/>
+<text x='20' y='28' font-family='Helvetica, Arial, sans-serif' font-size='16' text-anchor='start' fill='#222222' font-weight='bold'>Series flow: Hydrocracker</text>
+<text x='20' y='48' font-family='Helvetica, Arial, sans-serif' font-size='10.5' text-anchor='start' fill='#5f6b76' font-weight='normal'>The pretreat effluent, with its NH3 and H2S, goes straight to the cracker. Unconverted oil (UCO) returns to the cracker inlet.</text>
+<rect x='137.0' y='124' width='46' height='170' rx='23.0' fill='#f4f6f8' stroke='#222222' stroke-width='1.6'/>
+<rect x='142.0' y='141.2' width='36' height='64.2' fill='#d9dee4'/>
+<path d='M142.0,205.5 L178.0,141.2' stroke='#c3cad2' stroke-width='1'/>
+<rect x='142.0' y='212.5' width='36' height='64.2' fill='#d9dee4'/>
+<path d='M142.0,276.8 L178.0,212.5' stroke='#c3cad2' stroke-width='1'/>
+<rect x='277.0' y='124' width='46' height='250' rx='23.0' fill='#f4f6f8' stroke='#222222' stroke-width='1.6'/>
+<rect x='282.0' y='141.2' width='36' height='37.5' fill='#d9dee4'/>
+<path d='M282.0,178.8 L318.0,141.2' stroke='#c3cad2' stroke-width='1'/>
+<rect x='282.0' y='185.8' width='36' height='37.5' fill='#d9dee4'/>
+<path d='M282.0,223.2 L318.0,185.8' stroke='#c3cad2' stroke-width='1'/>
+<rect x='282.0' y='230.2' width='36' height='37.5' fill='#d9dee4'/>
+<path d='M282.0,267.8 L318.0,230.2' stroke='#c3cad2' stroke-width='1'/>
+<rect x='282.0' y='274.8' width='36' height='37.5' fill='#d9dee4'/>
+<path d='M282.0,312.2 L318.0,274.8' stroke='#c3cad2' stroke-width='1'/>
+<rect x='282.0' y='319.2' width='36' height='37.5' fill='#d9dee4'/>
+<path d='M282.0,356.8 L318.0,319.2' stroke='#c3cad2' stroke-width='1'/>
+<text x='20' y='100' font-family='Helvetica, Arial, sans-serif' font-size='12' text-anchor='start' fill='#222222' font-weight='normal'>fresh VGO</text>
+<path d='M20,108 L160,108 L160,124' fill='none' stroke='#1f4e79' stroke-width='2' marker-end='url(#a1f4e79)'/>
+<path d='M160,294 L160,310 L240,310 L240,108 L300,108 L300,124' fill='none' stroke='#1f4e79' stroke-width='2' marker-end='url(#a1f4e79)'/>
+<text x='160' y='330' font-family='Helvetica, Arial, sans-serif' font-size='12.5' text-anchor='middle' fill='#222222' font-weight='bold'>R1 pretreat</text>
+<text x='160' y='344' font-family='Helvetica, Arial, sans-serif' font-size='10.5' text-anchor='middle' fill='#5f6b76' font-weight='normal'>HDN, HDS, saturation</text>
+<path d='M110,82 L110,106' fill='none' stroke='#2e7d32' stroke-width='2' stroke-dasharray='6 4' marker-end='url(#a2e7d32)'/>
+<circle cx='110' cy='108' r='3.4' fill='#1f4e79'/>
+<path d='M205,82 L205,208.5 L183,208.5' fill='none' stroke='#2e7d32' stroke-width='2' stroke-dasharray='6 4' marker-end='url(#a2e7d32)'/>
+<circle cx='205' cy='82' r='3.4' fill='#2e7d32'/>
+<text x='205' y='226.5' font-family='Helvetica, Arial, sans-serif' font-size='10.5' text-anchor='middle' fill='#5f6b76' font-weight='normal'>quench</text>
+<path d='M360,82 L360,315.25' fill='none' stroke='#2e7d32' stroke-width='2' stroke-dasharray='6 4'/>
+<circle cx='360' cy='82' r='3.4' fill='#2e7d32'/>
+<path d='M360,181.75 L323,181.75' fill='none' stroke='#2e7d32' stroke-width='2' stroke-dasharray='6 4' marker-end='url(#a2e7d32)'/>
+<circle cx='360' cy='181.75' r='3.4' fill='#2e7d32'/>
+<path d='M360,226.25 L323,226.25' fill='none' stroke='#2e7d32' stroke-width='2' stroke-dasharray='6 4' marker-end='url(#a2e7d32)'/>
+<circle cx='360' cy='226.25' r='3.4' fill='#2e7d32'/>
+<path d='M360,270.75 L323,270.75' fill='none' stroke='#2e7d32' stroke-width='2' stroke-dasharray='6 4' marker-end='url(#a2e7d32)'/>
+<circle cx='360' cy='270.75' r='3.4' fill='#2e7d32'/>
+<path d='M360,315.25 L323,315.25' fill='none' stroke='#2e7d32' stroke-width='2' stroke-dasharray='6 4' marker-end='url(#a2e7d32)'/>
+<circle cx='360' cy='315.25' r='3.4' fill='#2e7d32'/>
+<text x='366' y='343.25' font-family='Helvetica, Arial, sans-serif' font-size='10.5' text-anchor='middle' fill='#5f6b76' font-weight='normal'>quench (solved)</text>
+<path d='M300,374 L300,404 L440,404' fill='none' stroke='#1f4e79' stroke-width='2' marker-end='url(#a1f4e79)'/>
+<circle cx='452' cy='404' r='10' fill='white' stroke='#222222' stroke-width='1.3'/>
+<path d='M445,407 l3.5,-6 l3.5,6 l3.5,-6 l3.5,6' fill='none' stroke='#222222' stroke-width='1'/>
+<path d='M462,404 L488,404' fill='none' stroke='#1f4e79' stroke-width='2' marker-end='url(#a1f4e79)'/>
+<rect x='488' y='389' width='88' height='30' rx='15.0' fill='#f4f6f8' stroke='#222222' stroke-width='1.6'/>
+<text x='532.0' y='408.0' font-family='Helvetica, Arial, sans-serif' font-size='12' text-anchor='middle' fill='#222222' font-weight='bold'>HPS</text>
+<path d='M532,419 L532,456 L690,456 L690,400 L739,400' fill='none' stroke='#1f4e79' stroke-width='2' marker-end='url(#a1f4e79)'/>
+<text x='592' y='450' font-family='Helvetica, Arial, sans-serif' font-size='10.5' text-anchor='middle' fill='#5f6b76' font-weight='normal'>HPS liquid</text>
+<text x='356' y='426' font-family='Helvetica, Arial, sans-serif' font-size='12.5' text-anchor='middle' fill='#222222' font-weight='bold'>R2 cracking</text>
+<text x='356' y='440' font-family='Helvetica, Arial, sans-serif' font-size='10.5' text-anchor='middle' fill='#5f6b76' font-weight='normal'>UCO recycle joins here</text>
+<path d='M558,389 L558,260 L598,260' fill='none' stroke='#2e7d32' stroke-width='2' stroke-dasharray='6 4' marker-end='url(#a2e7d32)'/>
+<rect x='598' y='242' width='84' height='36' rx='5' fill='#f4f6f8' stroke='#222222' stroke-width='1.4'/>
+<text x='640.0' y='264.0' font-family='Helvetica, Arial, sans-serif' font-size='12' text-anchor='middle' fill='#222222' font-weight='normal'>amine</text>
+<path d='M640,278 L640,300' fill='none' stroke='#b5651d' stroke-width='2' stroke-dasharray='6 4' marker-end='url(#ab5651d)'/>
+<text x='640' y='313' font-family='Helvetica, Arial, sans-serif' font-size='10.5' text-anchor='middle' fill='#5f6b76' font-weight='normal'>acid gas (H2S)</text>
+<path d='M640,242 L640,200 L534,200' fill='none' stroke='#2e7d32' stroke-width='2' stroke-dasharray='6 4' marker-end='url(#a2e7d32)'/>
+<circle cx='596' cy='200' r='3.4' fill='#2e7d32'/>
+<path d='M596,200 L596,170' fill='none' stroke='#b5651d' stroke-width='2' stroke-dasharray='6 4' marker-end='url(#ab5651d)'/>
+<text x='596' y='164' font-family='Helvetica, Arial, sans-serif' font-size='10.5' text-anchor='middle' fill='#5f6b76' font-weight='normal'>purge</text>
+<circle cx='518' cy='200' r='16' fill='#f4f6f8' stroke='#222222' stroke-width='1.4'/>
+<path d='M529,190 L507,196 L507,204 L529,210 Z' fill='none' stroke='#222222' stroke-width='1.2'/>
+<text x='518' y='231' font-family='Helvetica, Arial, sans-serif' font-size='11' text-anchor='middle' fill='#222222' font-weight='normal'></text>
+<text x='514' y='176' font-family='Helvetica, Arial, sans-serif' font-size='10.5' text-anchor='middle' fill='#5f6b76' font-weight='normal'>compressor</text>
+<path d='M518,252 L518,216' fill='none' stroke='#b5651d' stroke-width='2' stroke-dasharray='6 4' marker-end='url(#ab5651d)'/>
+<text x='544' y='264' font-family='Helvetica, Arial, sans-serif' font-size='10.5' text-anchor='end' fill='#5f6b76' font-weight='normal'>makeup H2</text>
+<path d='M502,200 L420,200' fill='none' stroke='#2e7d32' stroke-width='2' stroke-dasharray='6 4'/>
+<path d='M420,190 L420,82 L110,82' fill='none' stroke='#2e7d32' stroke-width='2' stroke-dasharray='6 4'/>
+<text x='260' y='74' font-family='Helvetica, Arial, sans-serif' font-size='10.5' text-anchor='middle' fill='#5f6b76' font-weight='normal'>treat gas (h2_oil)</text>
+<rect x='739.0' y='110' width='42' height='330' rx='21.0' fill='#f4f6f8' stroke='#222222' stroke-width='1.6'/>
+<line x1='743.0' y1='155.8' x2='777.0' y2='155.8' stroke='#c3cad2'/>
+<line x1='743.0' y1='185.6' x2='777.0' y2='185.6' stroke='#c3cad2'/>
+<line x1='743.0' y1='215.4' x2='777.0' y2='215.4' stroke='#c3cad2'/>
+<line x1='743.0' y1='245.2' x2='777.0' y2='245.2' stroke='#c3cad2'/>
+<line x1='743.0' y1='275.0' x2='777.0' y2='275.0' stroke='#c3cad2'/>
+<line x1='743.0' y1='304.8' x2='777.0' y2='304.8' stroke='#c3cad2'/>
+<line x1='743.0' y1='334.6' x2='777.0' y2='334.6' stroke='#c3cad2'/>
+<line x1='743.0' y1='364.4' x2='777.0' y2='364.4' stroke='#c3cad2'/>
+<line x1='743.0' y1='394.2' x2='777.0' y2='394.2' stroke='#c3cad2'/>
+<text x='760' y='100' font-family='Helvetica, Arial, sans-serif' font-size='12.5' text-anchor='middle' fill='#222222' font-weight='bold'>fractionator</text>
+<path d='M781.0,132.0 L821.0,132.0' fill='none' stroke='#2e7d32' stroke-width='2' stroke-dasharray='6 4' marker-end='url(#a2e7d32)'/>
+<text x='828.0' y='136.0' font-family='Helvetica, Arial, sans-serif' font-size='12' text-anchor='start' fill='#222222' font-weight='normal'>off-gas (H2, C1, C2)</text>
+<path d='M781.0,178.0 L821.0,178.0' fill='none' stroke='#1f4e79' stroke-width='2' marker-end='url(#a1f4e79)'/>
+<text x='828.0' y='182.0' font-family='Helvetica, Arial, sans-serif' font-size='12' text-anchor='start' fill='#222222' font-weight='normal'>LPG</text>
+<path d='M781.0,224.0 L821.0,224.0' fill='none' stroke='#1f4e79' stroke-width='2' marker-end='url(#a1f4e79)'/>
+<text x='828.0' y='228.0' font-family='Helvetica, Arial, sans-serif' font-size='12' text-anchor='start' fill='#222222' font-weight='normal'>light naphtha</text>
+<path d='M781.0,270.0 L821.0,270.0' fill='none' stroke='#1f4e79' stroke-width='2' marker-end='url(#a1f4e79)'/>
+<text x='828.0' y='274.0' font-family='Helvetica, Arial, sans-serif' font-size='12' text-anchor='start' fill='#222222' font-weight='normal'>heavy naphtha</text>
+<path d='M781.0,316.0 L821.0,316.0' fill='none' stroke='#1f4e79' stroke-width='2' marker-end='url(#a1f4e79)'/>
+<text x='828.0' y='320.0' font-family='Helvetica, Arial, sans-serif' font-size='12' text-anchor='start' fill='#222222' font-weight='normal'>kerosene</text>
+<path d='M781.0,362.0 L821.0,362.0' fill='none' stroke='#1f4e79' stroke-width='2' marker-end='url(#a1f4e79)'/>
+<text x='828.0' y='366.0' font-family='Helvetica, Arial, sans-serif' font-size='12' text-anchor='start' fill='#222222' font-weight='normal'>diesel</text>
+<path d='M760,440 L760,478 L880,478' fill='none' stroke='#1f4e79' stroke-width='2' marker-end='url(#a1f4e79)'/>
+<text x='886' y='482' font-family='Helvetica, Arial, sans-serif' font-size='12' text-anchor='start' fill='#222222' font-weight='normal'>UCO bleed</text>
+<circle cx='830' cy='478' r='3.4' fill='#1f4e79'/>
+<path d='M830,478 L830,512 L270,512 L270,110' fill='none' stroke='#1f4e79' stroke-width='2' marker-end='url(#a1f4e79)'/>
+<circle cx='270' cy='108' r='3.4' fill='#1f4e79'/>
+<text x='545' y='506' font-family='Helvetica, Arial, sans-serif' font-size='10.5' text-anchor='middle' fill='#5f6b76' font-weight='normal'>UCO recycle (uco_recycle x bottoms)</text>
+<path d='M20,545 L52,545' fill='none' stroke='#1f4e79' stroke-width='2'/>
+<text x='60' y='549' font-family='Helvetica, Arial, sans-serif' font-size='11' text-anchor='start' fill='#5f6b76' font-weight='normal'>oil</text>
+<path d='M190,545 L222,545' fill='none' stroke='#2e7d32' stroke-width='2' stroke-dasharray='6 4'/>
+<text x='230' y='549' font-family='Helvetica, Arial, sans-serif' font-size='11' text-anchor='start' fill='#5f6b76' font-weight='normal'>recycle / treat gas</text>
+<path d='M360,545 L392,545' fill='none' stroke='#b5651d' stroke-width='2' stroke-dasharray='6 4'/>
+<text x='400' y='549' font-family='Helvetica, Arial, sans-serif' font-size='11' text-anchor='start' fill='#5f6b76' font-weight='normal'>makeup H2, purge, acid gas</text>
+</svg>

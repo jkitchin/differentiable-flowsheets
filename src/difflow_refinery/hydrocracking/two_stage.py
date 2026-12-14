@@ -82,12 +82,37 @@ jax.config.update("jax_enable_x64", True)
 GAS_LOOPS = ("shared", "separate")
 
 
-#: Stage 1's default NH3 adsorption constant (m^3/mol, on the liquid NH3
-#: concentration). ILLUSTRATIVE, not fitted: at the 5-14 mol/m^3 of NH3 the
-#: pretreat leaves in stage 1's cracking liquid it divides the cracking rate
-#: by about 2-4, the order of the 20-30 K temperature penalty usually quoted
-#: for NH3 on zeolite catalyst. Stage 2 (NH3-free) keeps 0.
-STAGE1_K_NH3 = 0.2
+#: NH3 adsorption constant of the two-stage default catalyst (m^3/mol, on the
+#: liquid NH3 concentration). ILLUSTRATIVE: no hydrocracking K_NH3 is published
+#: in a readable source. Chosen so that at the ~10 mol/m^3 of NH3 the pretreat
+#: leaves in stage 1's cracking liquid (5-14 along the beds on the test VGO,
+#: 1500 wppm N) the cracking rate is divided by 1 + 0.3 x 10 = 4, which at
+#: E = 130 kJ/mol is 25-30 K of temperature: the pilot gap between the stages
+#: in US 2005/0103682 is 19-31 K; patents and model-compound work put the full
+#: NH3 penalty higher (56-125 K).
+TWO_STAGE_K_NH3 = 0.3
+
+#: Reference NH3 level (mol/m^3) at which the default catalyst matches the
+#: series-flow calibration: ``k_max`` is the series ``k_max`` times
+#: ``1 + TWO_STAGE_K_NH3 * TWO_STAGE_C_NH3_REF``.
+TWO_STAGE_C_NH3_REF = 10.0
+
+
+def two_stage_catalyst(**changes) -> HCKineticParams:
+    """The default cracking catalyst of both stages (illustrative).
+
+    The series-flow constants (:class:`~.kinetics.HCKineticParams`) were set
+    on a unit whose cracking beds see the pretreat's NH3 with ``K_nh3 = 0``,
+    so their ``k_max`` already holds an NH3 penalty. Here the penalty is
+    explicit: ``K_nh3 = TWO_STAGE_K_NH3`` and ``k_max`` raised by the
+    inhibition at ``TWO_STAGE_C_NH3_REF``. Stage 1 then cracks about as the
+    series unit does, and NH3-free stage 2 about four times faster at the same
+    temperature.
+    """
+    base = HCKineticParams()
+    kw = dict(K_nh3=TWO_STAGE_K_NH3, k_max=base.k_max * (1.0 + TWO_STAGE_K_NH3 * TWO_STAGE_C_NH3_REF))
+    kw.update(changes)
+    return dataclasses.replace(base, **kw)
 
 
 @dataclass
@@ -100,10 +125,10 @@ class TwoStageHydrocrackerParams(HydrocrackerParams):
     be ``None`` (stage 1's quench is solved, as stage 2's is), and with
     ``gas_loop="separate"`` ``h2_oil`` is stage 1's treat gas only.
 
-    Two defaults differ from :class:`~.unit.HydrocrackerParams`: stage 1's
-    ``crack_kinetics`` has ``K_nh3 = STAGE1_K_NH3`` (NH3 slows stage 1, which is
-    what makes the NH3-free stage 2 the stronger one; illustrative), and
-    ``uco_recycle`` is 0.97.
+    Two defaults differ from :class:`~.unit.HydrocrackerParams`: both stages'
+    kinetics are :func:`two_stage_catalyst` (NH3 inhibition explicit, so the
+    NH3-free stage 2 is the stronger stage; illustrative), and ``uco_recycle``
+    is 0.97.
 
     Attributes:
         gas_loop: ``"shared"`` (one separator and recycle-gas loop for both
@@ -123,16 +148,16 @@ class TwoStageHydrocrackerParams(HydrocrackerParams):
             stage 1's).
     """
 
-    crack_kinetics: HCKineticParams = field(default_factory=lambda: HCKineticParams(K_nh3=STAGE1_K_NH3))
+    crack_kinetics: HCKineticParams = field(default_factory=two_stage_catalyst)
     uco_recycle: float = 0.97
     gas_loop: str = "shared"
-    T_stage2: float = 643.15
+    T_stage2: float = 633.15
     stage2_beds: tuple = (0.3, 0.35, 0.35)
     lhsv_stage2: float = 1.5
     stage2_gas: float = 0.3
     stage2_h2_oil: float = 800.0
     P_stage2: float | None = None
-    stage2_kinetics: HCKineticParams = field(default_factory=HCKineticParams)
+    stage2_kinetics: HCKineticParams = field(default_factory=two_stage_catalyst)
 
 
 #: Units of the outputs the two-stage unit adds to :data:`~.unit.OUTPUT_UNITS`.
@@ -426,4 +451,4 @@ class TwoStageHydrocracker(Hydrocracker):
 
 
 __all__ = ["TwoStageHydrocracker", "TwoStageHydrocrackerParams", "TwoStageHydrocrackerResult",
-           "TWO_STAGE_OUTPUT_UNITS", "GAS_LOOPS"]
+           "TWO_STAGE_OUTPUT_UNITS", "GAS_LOOPS", "TWO_STAGE_K_NH3", "TWO_STAGE_C_NH3_REF", "two_stage_catalyst"]
