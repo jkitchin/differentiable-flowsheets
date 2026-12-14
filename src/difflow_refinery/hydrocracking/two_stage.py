@@ -86,16 +86,14 @@ GAS_LOOPS = ("shared", "separate")
 #: The cracking constants were calibrated on a once-through series unit whose
 #: cracking beds work in the pretreat's NH3 (``K_nh3 = 0``: the NH3 penalty
 #: sits inside ``k_max``). Stage 2 sees almost no NH3, so the same catalyst is
-#: more active there. 8 is about 55 K of temperature at E = 130 kJ/mol: the low
-#: end of the 56-117 K gap in US 5,447,623 (a pilot, US 2005/0103682, ran its
-#: stages 19-31 K apart; model-compound work puts the NH3 penalty near 125 K).
-#: It is also what this model needs for the 40-60 % per pass published for
-#: stage 2: its recycled oil cracks slowly (most first products of a VGO
-#: molecule land back above the UCO cut point), see the docs' Validation.
-#: An explicit ``K_nh3`` on stage 1 with ``k_max`` raised to match was tried
-#: as the default and made stage 1 unstable: quench gas dilutes the NH3 down
-#: the beds, so the lower beds lose their inhibition and run hot.
-STAGE2_ACTIVITY = 8.0
+#: more active there: 3 is about 25 K of temperature at E = 130 kJ/mol, inside
+#: the 19-31 K gap between the stages of the one pilot found
+#: (US 2005/0103682); patents and model-compound work put the full NH3
+#: penalty higher (56-125 K). An explicit ``K_nh3`` on stage 1 with ``k_max``
+#: raised to match was tried as the default and made stage 1 unstable: quench
+#: gas dilutes the NH3 down the beds, so the lower beds lose their inhibition
+#: and run hot.
+STAGE2_ACTIVITY = 3.0
 
 
 def stage2_catalyst(**changes) -> HCKineticParams:
@@ -116,7 +114,7 @@ class TwoStageHydrocrackerParams(HydrocrackerParams):
     Defaults that differ from :class:`~.unit.HydrocrackerParams`:
     ``uco_recycle`` 0.97, and ``h2_oil`` 2000 Nm^3/m^3 (the shared loop's treat
     gas feeds three reactors). Stage 2's kinetics are :func:`stage2_catalyst`
-    (activity 8 for its NH3-free environment; illustrative).
+    (activity 3 for its NH3-free environment; illustrative).
 
     Attributes:
         gas_loop: ``"shared"`` (one separator and recycle-gas loop for both
@@ -139,9 +137,9 @@ class TwoStageHydrocrackerParams(HydrocrackerParams):
     h2_oil: float = 2000.0
     uco_recycle: float = 0.97
     gas_loop: str = "shared"
-    T_stage2: float = 643.15
+    T_stage2: float = 633.15
     stage2_beds: tuple = (0.3, 0.35, 0.35)
-    lhsv_stage2: float = 1.0
+    lhsv_stage2: float = 4.0
     stage2_gas: float = 0.2
     stage2_h2_oil: float = 800.0
     P_stage2: float | None = None
@@ -253,8 +251,19 @@ class TwoStageHydrocracker(Hydrocracker):
                 self.kinetics2.prepare(th["crk2"], c["Tb"], c["T_lo"], c["T_hi"], Kw))
 
     def _uco_z0(self, th, n_uco: int):
-        """Start the UCO tear at half the fresh feed's UCO cuts: stage 2 needs a liquid feed on the first pass."""
-        return jax.lax.stop_gradient(0.5 * self._uco_vector(th["oil"]))
+        """Start the UCO tear at half the fresh feed's UCO cuts, organic nitrogen removed.
+
+        Stage 2 needs a liquid feed on the first pass. The nitrogen goes because
+        the real UCO is hydrotreated: with the raw feed's (about 1500 wppm) the
+        start poisons stage 2 (organic-N inhibition, ~5 % conversion), and the
+        97 % recycle keeps that nitrogen in the loop for many passes while the
+        UCO builds up and the treat gas runs out (the tear then fails).
+        """
+        oil = th["oil"]
+        lay = self.layout
+        keep = jnp.asarray([0.0 if a.startswith("N_") else 1.0 for a in lay.attributes])
+        start = type(oil)(oil.gas, oil.cut, oil.attr * keep[None, :])
+        return jax.lax.stop_gradient(0.5 * self._uco_vector(start))
 
     # ----- one pass round the gas loop(s) -------------------------------------------
 

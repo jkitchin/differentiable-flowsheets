@@ -56,14 +56,18 @@ Invariants (do not weaken them):
   `quench_crack` must be None. Don't put all of a stage's catalyst in one
   unquenched bed in a test: it runs away (T_out inf, NaN downstream).
 - Stage 1 keeps the series catalyst (`K_nh3 = 0`; its k_max already holds
-  the NH3 penalty); stage 2 is `stage2_catalyst()` = activity 8 (~55 K at
-  E 130, ILLUSTRATIVE), `T_stage2` 370 C, `lhsv_stage2` 1.0, and the shared
-  loop's `h2_oil` 2000 with `stage2_gas` 0.2. Tried and rejected: K_nh3 on
-  stage 1 with k_max x4 (quench dilutes NH3 down the beds; lower beds run hot,
-  stage 1 quench took 84 % of the gas, pretreat starved, UCO tear went NaN);
-  activity ~4 at 360 C with 1500 Nm3/m3 (stage 2 ~11 %/pass, UCO grows past
-  130 kg/s, same starvation). A NaN UCO step costs minutes: diagnose by
-  stepping `_gas_loop` by hand, not by waiting on `solve`.
+  the NH3 penalty); stage 2 is `stage2_catalyst()` = activity 3 (~25 K at
+  E 130, ILLUSTRATIVE), `T_stage2` 360 C, `lhsv_stage2` 4.0 (on fresh feed;
+  ~2 on its own feed), shared loop `h2_oil` 2000, `stage2_gas` 0.2. Sized by
+  an isothermal toy (stage 2 strength ~0.5 of stage 1 -> ~70 %/pass,
+  recycle ~0.5 of fresh); per-pass is STEEP in that strength (0.3 -> 22 %,
+  recycle 1.4x fresh), so do not weaken stage 2 casually.
+- `_uco_z0` strips organic N from the start: raw-feed N poisons stage 2
+  (~5 % conversion), stays in the 97 % recycle for many passes, the UCO and
+  quench demand grow, the pretreat is starved of gas and the tear goes NaN
+  (a NaN step costs minutes). Also rejected: K_nh3 on stage 1 with k_max x4
+  (lower beds lose NH3 to quench dilution and run hot). Diagnose a stuck
+  solve by stepping `_gas_loop` by hand, not by waiting on `solve`.
 - Cracked-product SG/volume use stage 1's `dKw` (the "cracked" attribute has
   no stage); elements are exact. `target` shifts stage 1's T only.
 - The base hooks it relies on: `_THETA_SKIP`, `_crack_beds(kinetics=,
