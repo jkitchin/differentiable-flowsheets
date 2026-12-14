@@ -58,7 +58,9 @@ Invariants (do not weaken them):
 - Stage 1 keeps the series catalyst (`K_nh3 = 0`; its k_max already holds
   the NH3 penalty); stage 2 is `stage2_catalyst()` = activity 3 (~25 K at
   E 130, ILLUSTRATIVE), `T_stage2` 360 C, `lhsv_stage2` 4.0 (on fresh feed;
-  ~2 on its own feed), shared loop `h2_oil` 2000, `stage2_gas` 0.2. Sized by
+  ~2 on its own feed) in 5 beds, first 8 % (3 beds ran away on the start),
+  shared loop `h2_oil` 3000 (~1500 per stage; at 2000 the quench demands
+  summed past 100 % and the pretreat oscillated), `stage2_gas` 0.1. Sized by
   an isothermal toy (stage 2 strength ~0.5 of stage 1 -> ~70 %/pass,
   recycle ~0.5 of fresh); per-pass is STEEP in that strength (0.3 -> 22 %,
   recycle 1.4x fresh), so do not weaken stage 2 casually.

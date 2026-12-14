@@ -134,13 +134,13 @@ class TwoStageHydrocrackerParams(HydrocrackerParams):
             stage 1's).
     """
 
-    h2_oil: float = 2000.0
+    h2_oil: float = 3000.0
     uco_recycle: float = 0.97
     gas_loop: str = "shared"
     T_stage2: float = 633.15
-    stage2_beds: tuple = (0.3, 0.35, 0.35)
+    stage2_beds: tuple = (0.08, 0.14, 0.20, 0.26, 0.32)
     lhsv_stage2: float = 4.0
-    stage2_gas: float = 0.2
+    stage2_gas: float = 0.1
     stage2_h2_oil: float = 800.0
     P_stage2: float | None = None
     stage2_kinetics: HCKineticParams = field(default_factory=stage2_catalyst)
