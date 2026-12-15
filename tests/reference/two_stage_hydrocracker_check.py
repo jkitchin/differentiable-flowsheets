@@ -16,7 +16,7 @@ and prints convergence, the tear residuals and UCO steps, the mass and
 element balances (each should be round-off), per-stage conversion, NH3 and
 H2S partial pressures at each cracking stage's inlet, H2 and the product
 slate. Then (unless ``--no-grad``) d(diesel yield)/d(T_stage2) of the shared
-case by reverse mode, against a central difference of +-0.5 K.
+case by reverse mode, against a central difference of +-0.25 K.
 
 These are checks that the unit runs, converges and closes, not a validation:
 all cracking constants are illustrative.
@@ -96,7 +96,8 @@ def main(grad: bool = True, cases=("series", "shared", "separate")):
 
     t = time.time()
     g = jax.grad(diesel)(jnp.asarray(p0.T_stage2))
-    fd = (diesel(p0.T_stage2 + 0.5) - diesel(p0.T_stage2 - 0.5)) / 1.0
+    h = 0.25  # curvature: +-0.5 K is 1 % off; see the docs
+    fd = (diesel(p0.T_stage2 + h) - diesel(p0.T_stage2 - h)) / (2 * h)
     print(f"\nd(diesel yield)/d(T_stage2): reverse mode {float(g):.4e} /K, central difference {float(fd):.4e} /K "
           f"({time.time() - t:.0f} s)")
 
