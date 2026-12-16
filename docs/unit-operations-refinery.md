@@ -3324,6 +3324,8 @@ Changing a setting that fixes the unit's shape (`gas_loop`, the bed counts, the 
 
 **Simplifications** beyond those of `Hydrocracker`: cracked-product properties (the Watson K shift `dKw` behind their SG and volume) are reported with stage 1's constants, because the `"cracked"` attribute does not record which stage made a molecule (elements are carried exactly either way); and a `target` shifts stage 1's cracking inlet temperature only.
 
+Example: `examples/84_refinery_two_stage_hydrocracker.ipynb` (both gas-loop layouts on one VGO, a stage 2 temperature sensitivity, and how to take the gradient).
+
 (refinery-two-stage-hydrocracker-checks)=
 ### Checks
 
