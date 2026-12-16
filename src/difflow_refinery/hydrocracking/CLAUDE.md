@@ -81,6 +81,8 @@ Invariants (do not weaken them):
   central differences -1.51845e-2 (3e-5). A plain +-0.5 K difference is 1 % off
   (strong curvature, NOT tear noise): use h <= 0.25 K or extrapolate.
   The gradient took 1447 s and peaked at ~12.5 GB on a 15 GB box, close to the limit.
+- Stage 2 is STEEP in T_stage2: 355/360/365 C -> 13/67/96 %/pass, R/F 2.05/0.50/0.36
+  (5 K is only ~22 % in k; probably bed heat feedback, not diagnosed). Example 84 shows it.
 - Whole-unit checks are by hand: `tests/reference/two_stage_hydrocracker_check.py`
   (convergence, balances) and `tests/reference/hydrocracker_literature_check.py`
   (both layouts against published ranges, recorded in the docs' Validation).
