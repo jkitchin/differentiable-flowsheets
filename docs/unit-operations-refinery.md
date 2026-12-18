@@ -3123,33 +3123,31 @@ Not computed: **jet smoke point and freeze point** (the (Tb, SG) correlations th
 (refinery-hydrocracker-results)=
 ### Results on the test VGOs
 
-```{note}
-**This table predates the `D(k)` correction (December 2026) and has not been recomputed.** The correction made species uniform in `theta`, and `a0` was raised from 1 to 2 to keep a middle-distillate slate. On the straight-run VGO of `tests/refinery/test_hydrocracking.py` (defaults, once-through), the per-pass conversion moved from 69.0 to 65.8 %, chemical H2 from 1646 to 1626 scf/bbl, naphtha from 13.0 to 11.4 wt%, kerosene from 24.8 to 20.6 wt% and diesel from 29.1 to 30.3 wt%. Expect shifts of that size in the columns below.
-```
-
 Feeds: the LVGO + HVGO of a `VacuumColumn` on the idealized atmospheric residue (`vacuum.atmospheric_residue`, 150 kg/s of crude) of two test crudes, both characterized with a heavy end and the #305 composition -- the light crude of the composition section (SG 0.86, 1.8 wt% S, 1500 wppm N) and a heavy one (SG 0.93, 3.0 wt% S, 2500 wppm N). The VDU products carry every cut at some trace level; the unit keeps 28 (light) and 26 (heavy) cuts and drops 1.7e-4 and 2.4e-4 of the feed mass (`dropped_mass_fraction`). Defaults otherwise (the heavy VGO with 365 °C cracking inlets: at 380 °C its beds run away).
 
 | | light VGO, once-through | light VGO, 60 % UCO recycle | heavy VGO, once-through |
 |---|---|---|---|
 | fresh feed | 45.1 kg/s; 2.91 wt% S, 2214 wppm N | same | 48.5 kg/s; 4.10 wt% S, 2948 wppm N |
-| to the cracker | 137 wppm S, 0.012 wppm N | 89 wppm S, 0.008 wppm N | 1.2 wppm S, < 0.001 wppm N |
-| WABT pretreat / cracking | 400.5 / 395.0 °C | 399.8 / 390.9 °C | 423.3 / 379.0 °C |
-| bed rises, cracking | 28.0, 26.2, 22.5, 19.8, 18.8 K | 16.3, 17.3, 16.6, 15.8, 15.8 K | 22.9, 23.3, 21.4, 19.7, 19.3 K |
-| conversion (370 °C+), per pass / overall | 68.8 / 68.8 % | 46.7 / 68.7 % | 45.4 / 45.4 % |
-| off-gas, LPG (wt%) | 1.07, 1.24 | 1.22, 1.07 | 1.24, 1.23 |
-| light, heavy naphtha (wt%) | 2.56, 10.43 | 2.20, 9.23 | 0.98, 5.58 |
-| kerosene, diesel (wt%) | 24.52, 30.93 | 22.99, 33.97 | 14.90, 23.17 |
-| UCO bleed (wt%) | 29.48 | 29.60 | 52.10 |
-| naphtha / middle distillate | 0.234 | 0.201 | 0.172 |
-| chemical H2 | 278 Nm³/m³ (1649 scf/bbl, 2.69 wt%) | 264 Nm³/m³ (1569 scf/bbl) | 312 Nm³/m³ (1853 scf/bbl) |
-| kerosene SG; diesel SG, cetane index | 0.789; 0.840, 65.6 | 0.790; 0.842, 65.4 | 0.830; 0.883, 47.2 |
-| UCO BMCI | 33.1 | 34.0 | 50.1 |
-| closure (worst of mass, C, H, S, N) | 2e-15 | 2e-12 | 1e-15 |
-| tears | gas 2e-13 | gas 2e-13; UCO 8.3e-10 relative, 13 Anderson passes | gas 1e-13 |
+| to the cracker | 117 wppm S, 0.011 wppm N | 82 wppm S, 0.008 wppm N | 1.3 wppm S, < 0.001 wppm N |
+| WABT pretreat / cracking | 399.6 / 394.4 °C | 399.1 / 390.3 °C | 422.1 / 378.7 °C |
+| bed rises, cracking | 26.2, 25.0, 21.7, 19.3, 18.3 K | 15.1, 16.2, 15.7, 15.1, 15.2 K | 22.0, 22.6, 20.8, 19.3, 19.0 K |
+| conversion (370 °C+), per pass / overall | 65.5 / 65.5 % | 43.2 / 65.5 % | 42.9 / 42.9 % |
+| off-gas, LPG (wt%) | 1.12, 2.41 | 1.29, 2.20 | 1.26, 1.93 |
+| light, heavy naphtha (wt%) | 3.27, 8.10 | 2.92, 7.13 | 1.54, 4.33 |
+| kerosene, diesel (wt%) | 20.54, 31.99 | 18.93, 35.14 | 12.18, 23.41 |
+| UCO bleed (wt%) | 32.64 | 32.56 | 54.43 |
+| naphtha / middle distillate | 0.216 | 0.186 | 0.165 |
+| chemical H2 | 275 Nm³/m³ (1629 scf/bbl, 2.66 wt%) | 261 Nm³/m³ (1549 scf/bbl) | 310 Nm³/m³ (1839 scf/bbl) |
+| kerosene SG; diesel SG, cetane index | 0.790; 0.841, 65.7 | 0.791; 0.843, 65.5 | 0.830; 0.884, 47.2 |
+| UCO BMCI | 33.1 | 34.1 | 50.3 |
+| closure (worst of mass, C, H, S, N) | 1e-15 | 7e-14 | 1e-15 |
+| tears | gas 3e-14 | gas 1e-13; UCO 6.4e-11 relative, 14 Anderson passes | gas 5e-14 |
 
-All three columns were recomputed for two changes together: the pretreat bed's aromatics dehydrogenation restricted to hydro-aromatics (see [the hydrotreater's rate laws](#refinery-hydrotreater-kinetics)), and the pretreat HDN made three times faster with `k_max` lowered from 1.5e-6 to 0.8e-6 to keep the light VGO near 70 % per pass (see [the pretreat bed](#refinery-hydrocracker-layout) for why). Against the earlier values, the cracker now sees essentially no organic nitrogen: 0.012 wppm on the light VGO (was 43) and less than 0.001 on the heavy one (was 17). Nitrogen inhibition therefore no longer limits these cases. With less basic nitrogen inhibiting HDS, and the pretreat bed saturating more, the pretreat bed desulfurizes further (137 against 971 wppm S on the light VGO) and runs 6--8 K hotter. The light VGO's conversion moves from 70.0 to 68.8 % once-through, and from 69.1 to 68.7 % overall with the recycle. On the heavy VGO the lower `k_max` outweighs the inhibition removed: conversion falls from 55.6 to 45.4 % and chemical H2 from 347 to 312 Nm³/m³. The light VGO's cracking-bed rises now fall bed by bed (28 to 19 K) instead of rising: the nitrogen that used to hold back the first beds, and was removed bed by bed, is gone.
+Recomputed in December 2026, after the `D(k)` correction (species uniform in `theta`) and `a0` raised from 1 to 2, with `tests/reference/hydrocracker_vdu_results_check.py` (about 10 minutes; the feed rows reproduce the earlier table exactly, so the setup is the same). Against the table it replaces: per-pass conversion 68.8 to 65.5 % (light, once-through), 46.7 to 43.2 % (light, recycle) and 45.4 to 42.9 % (heavy); kerosene 24.5 to 20.5 wt% and diesel 30.9 to 32.0 wt% (light, once-through); LPG about doubles (1.2 to 2.4 wt%); chemical H2 1649 to 1629 scf/bbl. The pretreat kinetics did not change, but the sulfur reaching the cracker fell from 137 to 117 wppm on the light VGO; the pretreat shares the gas loop with the cracker, which is the likely path (not traced).
 
-Read these as the shape of the answer: every cracking constant is illustrative. A few things they show, all of which follow from the model rather than being tuned in: the recycle at the same catalyst and temperature *lowers* the per-pass conversion (a recycle reactor is less efficient than plug flow) and the overall conversion slightly, and buys selectivity -- 3.0 wt% more diesel, less naphtha per middle distillate, less H2; the heavy, aromatic VGO consumes more hydrogen, gives denser, lower-cetane products (its products inherit its lower Watson K through `Kw_feed + dKw`) and a higher-BMCI UCO; its pretreat bed rises 79 K, which a real unit would quench harder (the pretreat quench is a spec).
+Before that, all three columns were recomputed for two changes together: the pretreat bed's aromatics dehydrogenation restricted to hydro-aromatics (see [the hydrotreater's rate laws](#refinery-hydrotreater-kinetics)), and the pretreat HDN made three times faster with `k_max` lowered from 1.5e-6 to 0.8e-6 to keep the light VGO near 70 % per pass (see [the pretreat bed](#refinery-hydrocracker-layout) for why). Against the earlier values, the cracker now sees essentially no organic nitrogen: 0.012 wppm on the light VGO (was 43) and less than 0.001 on the heavy one (was 17). Nitrogen inhibition therefore no longer limits these cases. With less basic nitrogen inhibiting HDS, and the pretreat bed saturating more, the pretreat bed desulfurizes further (137 against 971 wppm S on the light VGO) and runs 6--8 K hotter. The light VGO's conversion moves from 70.0 to 68.8 % once-through, and from 69.1 to 68.7 % overall with the recycle. On the heavy VGO the lower `k_max` outweighs the inhibition removed: conversion falls from 55.6 to 45.4 % and chemical H2 from 347 to 312 Nm³/m³. The light VGO's cracking-bed rises now fall bed by bed (28 to 19 K) instead of rising: the nitrogen that used to hold back the first beds, and was removed bed by bed, is gone.
+
+Read these as the shape of the answer: every cracking constant is illustrative. A few things they show, all of which follow from the model rather than being tuned in: the recycle at the same catalyst and temperature *lowers* the per-pass conversion (a recycle reactor is less efficient than plug flow), leaves the overall conversion where it was (65.5 % either way; it was 0.1 point lower with the old `D(k)`), and buys selectivity -- 3.2 wt% more diesel, less naphtha per middle distillate, less H2; the heavy, aromatic VGO consumes more hydrogen, gives denser, lower-cetane products (its products inherit its lower Watson K through `Kw_feed + dKw`) and a higher-BMCI UCO; its pretreat bed rises 78 K, which a real unit would quench harder (the pretreat quench is a spec).
 
 Measured 2026-10-16 on an Apple-silicon laptop (CPU), 50 kg/s straight-run VGO: compiling a once-through unit and its first solve take about 50 s and a further solve about 2.5 s (the gas tear: substitution passes, then Newton); with the UCO recycle (`uco_recycle=0.5`) the compile is about 2 min and a solve about 12 s. A reverse-mode gradient adds one compile: `jax.grad` of the once-through per-pass conversion with respect to `T_crack` takes about 80 s and 6 GB. The recycle-ratio gradient was last measured at about 30 min and 11 GB (its adjoint runs 60 vector-Jacobian products of the loop per cotangent) and has not been re-timed. Neither gradient is in the per-commit suite.
 

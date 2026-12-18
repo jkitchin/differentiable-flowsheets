@@ -2,13 +2,13 @@
 
 Run from the repository root (about 15 minutes)::
 
-    python tests/reference/hydrocracker_vdu_results_check.py
+    python tests/reference/hydrocracker_vdu_results_check.py [light,recycle,heavy]
 
 Prints every row of the "Results on the test VGOs" table in
 docs/unit-operations-refinery.md: the LVGO + HVGO of a ``VacuumColumn`` on the
 idealized atmospheric residue (``vacuum.atmospheric_residue``, 150 kg/s of
 crude) of the light crude (SG 0.86, 1.8 wt% S, 1500 wppm N) and a heavy one
-(SG 0.93, 3.0 wt% S, 2500 wppm N), both characterized with a heavy end and the
+(SG 0.93, 3.0 wt% S, 2500 wppm N, 8 wt% CCR, a heavier TBP curve), both characterized with a heavy end and the
 #305 composition, through the default ``Hydrocracker``:
 
 1. light VGO, once-through;
@@ -35,18 +35,28 @@ from difflow_refinery.vacuum import VacuumColumn, VacuumColumnParams, atmospheri
 jax.config.update("jax_enable_x64", True)
 
 TBP_PCT = [5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 95]
-TBP_C = [60, 95, 150, 205, 260, 315, 370, 430, 500, 600, 680]
+TBP_C = [60, 95, 150, 205, 260, 315, 370, 430, 500, 600, 680]           # light, SG 0.86
+TBP_H = [90, 130, 190, 250, 310, 370, 430, 490, 560, 650, 720]          # heavy, SG 0.93
 C = 273.15
 
 
 def crude(heavy: bool):
-    sg, s, n = (0.93, 3.0, 2500.0) if heavy else (0.86, 1.8, 1500.0)
-    a = dr.Assay(TBP_PCT, jnp.asarray([t + C for t in TBP_C]), sg=sg,
-                 light_ends={"propane": 0.5, "n_butane": 1.0, "n_pentane": 1.5},
-                 heavy_end=dr.HeavyEnd(), sulfur_wt=s, nitrogen_wppm=n)
+    """The two test crudes of the table (the heavy one has its own TBP curve, light ends and CCR)."""
+    if heavy:
+        a = dr.Assay(TBP_PCT, [t + C for t in TBP_H], sg=0.93,
+                     light_ends={"propane": 0.3, "n_butane": 0.6, "n_pentane": 1.0},
+                     heavy_end=dr.HeavyEnd(), sulfur_wt=3.0, nitrogen_wppm=2500.0, ccr_wt=8.0)
+        cut_points = None
+    else:
+        a = dr.Assay(TBP_PCT, jnp.asarray([t + C for t in TBP_C]), sg=0.86,
+                     light_ends={"propane": 0.5, "n_butane": 1.0, "n_pentane": 1.5},
+                     heavy_end=dr.HeavyEnd(), sulfur_wt=1.8, nitrogen_wppm=1500.0)
+        cut_points = dr.default_cut_points(a)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return dr.characterize(a, cut_points=dr.default_cut_points(a), composition=True)
+        if cut_points is None:
+            return dr.characterize(a, composition=True)
+        return dr.characterize(a, cut_points=cut_points, composition=True)
 
 
 def vgo(char, crude_kg_s=150.0):
@@ -77,8 +87,9 @@ def run(name, char, feed, params):
     print(f"   fresh feed            {o['feed.rate']:.1f} kg/s; {o['feed.S_wppm'] / 1e4:.2f} wt% S, {o['feed.N_wppm']:.0f} wppm N")
     print(f"   to the cracker        {o['pretreat.S_wppm']:.3g} wppm S, {o['pretreat.N_wppm']:.3g} wppm N")
     print(f"   WABT pretreat / crack {o['wabt.pretreat'] - C:.1f} / {o['wabt.crack'] - C:.1f} C")
+    print(f"   pretreat rise         {o['pretreat.dT_total']:.1f} K")
     print(f"   bed rises, cracking   " + ", ".join(f"{o[k]:.1f}" for k in beds) + " K")
-    print(f"   conversion            per pass {pct('conversion.per_pass'):.1f} / overall {pct('conversion.overall'):.1f} %")
+    print(f"   conversion            per pass {pct('conversion.per_pass'):.2f} / overall {pct('conversion.overall'):.2f} %")
     print(f"   off-gas, LPG          {pct('off_gas.yield'):.2f}, {pct('lpg.yield'):.2f} wt%")
     print(f"   light, heavy naphtha  {pct('light_naphtha.yield'):.2f}, {pct('heavy_naphtha.yield'):.2f} wt%")
     print(f"   kerosene, diesel      {pct('kerosene.yield'):.2f}, {pct('diesel.yield'):.2f} wt%")
@@ -95,13 +106,19 @@ def run(name, char, feed, params):
     print(f"   tears                 {tears}")
 
 
-def main():
-    light, heavy = crude(False), crude(True)
-    fl, fh = vgo(light), vgo(heavy)
-    run("light VGO, once-through", light, fl, HydrocrackerParams())
-    run("light VGO, 60 % UCO recycle", light, fl, HydrocrackerParams(uco_recycle=0.6))
-    run("heavy VGO, once-through, 365 C cracking inlets", heavy, fh, HydrocrackerParams(T_crack=365.0 + C))
+def main(cases=("light", "recycle", "heavy")):
+    if {"light", "recycle"} & set(cases):
+        light = crude(False)
+        fl = vgo(light)
+    if "light" in cases:
+        run("light VGO, once-through", light, fl, HydrocrackerParams())
+    if "recycle" in cases:
+        run("light VGO, 60 % UCO recycle", light, fl, HydrocrackerParams(uco_recycle=0.6))
+    if "heavy" in cases:
+        heavy = crude(True)
+        run("heavy VGO, once-through, 365 C cracking inlets", heavy, vgo(heavy), HydrocrackerParams(T_crack=365.0 + C))
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    main(tuple(sys.argv[1].split(",")) if len(sys.argv) > 1 else ("light", "recycle", "heavy"))
