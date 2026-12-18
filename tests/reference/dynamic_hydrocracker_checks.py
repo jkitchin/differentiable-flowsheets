@@ -8,6 +8,10 @@ On a 15 GB machine run the parts as separate processes (one compiled model each)
 ``--only rest --cells 5x3 --no-uco``, ``--only rest --cells 5x1 --no-uco``,
 ``--only rest --cells ''`` (the UCO recycle), ``--only upsets``, ``--only scenarios``,
 ``--only runaway``, ``--only ref``.
+On Linux, compiled JAX code is memory-mapped and the scenarios pass the default
+``vm.max_map_count`` (65530): the compile then fails with "LLVM ERROR: Unable to
+allocate section memory" although RAM is free. Raise it first
+(``sysctl -w vm.max_map_count=1048576``).
 
 About an hour and a half on a laptop CPU (``--quick``: no 5 x 2 cell case
 and no off-design rest state, about an hour). Prints, and writes as JSON,
