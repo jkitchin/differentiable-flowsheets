@@ -4,6 +4,11 @@ Run from the repository root::
 
     python tests/reference/dynamic_hydrocracker_checks.py [--quick] [--out results.json]
 
+On a 15 GB machine run the parts as separate processes (one compiled model each):
+``--only rest --cells 5x3 --no-uco``, ``--only rest --cells 5x1 --no-uco``,
+``--only rest --cells ''`` (the UCO recycle), ``--only upsets``, ``--only scenarios``,
+``--only runaway``, ``--only ref``.
+
 About an hour and a half on a laptop CPU (``--quick``: no 5 x 2 cell case
 and no off-design rest state, about an hour). Prints, and writes as JSON,
 the numbers the "Dynamic operation" section of
@@ -135,12 +140,16 @@ def compare(dyn, y, args=None) -> dict:
     }
 
 
-def steady_limit(out, quick):
+def steady_limit(out, quick, cells=None, uco=True):
+    """Rest states; ``cells`` as ``[(n_cells, n_sub), ...]``. Each configuration compiles its
+    own model, and two of them do not fit in 15 GB together: ``--only rest --cells 5x1`` runs one."""
     unit, feed, res = test_vgo()
     out["hcu"] = {"cells": {}}
     # the rows the docs quote: the default 5 x 3, and one RK4 step per cell (3 x 1 does not
     # settle from the mapped steady profile, so it is not run)
-    for nc, ns in ((5, 3),) if quick else ((5, 3), (5, 1)):
+    if cells is None:
+        cells = ((5, 3),) if quick else ((5, 3), (5, 1))
+    for nc, ns in cells:
         t0 = time.time()
         dyn = DynamicHydrocracker.from_steady(unit, feed, res, n_cells=nc, n_sub=ns)
         sim = dyn.simulate(2 * 3600.0, n_save=2)
@@ -148,7 +157,7 @@ def steady_limit(out, quick):
         row.update(steps=int(sim.info.n_steps), seconds=time.time() - t0, n_states=int(dyn.y0.size))
         out["hcu"]["cells"][f"{nc}x{ns}"] = row
         print(f"HCU cells {nc} x RK4 {ns}: {row}", flush=True)
-    if True:
+    if uco:
         t0 = time.time()
         ur, fr, rr = test_vgo(uco_recycle=0.5)
         dyn = DynamicHydrocracker.from_steady(ur, fr, rr, n_cells=5, n_sub=1)  # as the docs' row
@@ -473,9 +482,14 @@ def main():
     ap.add_argument("--quick", action="store_true")
     ap.add_argument("--only", default="hcu,scenarios,ref")
     ap.add_argument("--out", default="dynamic_hydrocracker_checks.json")
+    ap.add_argument("--cells", default=None, help="with --only rest: e.g. 5x3,5x1 (none: '')")
+    ap.add_argument("--no-uco", action="store_true", help="with --only rest: skip the UCO-recycle rest state")
     a = ap.parse_args()
     parts = set(a.only.split(","))
     out = {}
+    if "rest" in parts:
+        cells = None if a.cells is None else [tuple(int(v) for v in c.split("x")) for c in a.cells.split(",") if c]
+        steady_limit(out, a.quick, cells, uco=not a.no_uco)
     if "grad" in parts:
         unit, feed, res = test_vgo()
         out["hcu"] = {}
