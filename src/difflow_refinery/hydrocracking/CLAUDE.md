@@ -82,7 +82,11 @@ Invariants (do not weaken them):
   (strong curvature, NOT tear noise): use h <= 0.25 K or extrapolate.
   The gradient took 1447 s and peaked at ~12.5 GB on a 15 GB box, close to the limit.
 - Stage 2 is STEEP in T_stage2: 355/360/365 C -> 13/67/96 %/pass, R/F 2.05/0.50/0.36
-  (5 K is only ~22 % in k; probably bed heat feedback, not diagnosed). Example 84 shows it.
+  (5 K is only ~22 % in k). Diagnosed (`tests/reference/two_stage_stage2_sensitivity_check.py`):
+  mostly RECYCLE THROUGHPUT feedback (catalyst fixed on fresh feed, feed = recycle;
+  4.2x recycle -> one pass 67 -> 15 %), times bed-heat feedback (~2x within a pass);
+  recycle composition does nothing. Isothermal closed loop 13/21/37 %; adiabatic 19/67/96 %.
+  Compare cases at fixed stage 2 conversion, not fixed T_stage2 (no stage 2 `target` yet).
 - Whole-unit checks are by hand: `tests/reference/two_stage_hydrocracker_check.py`
   (convergence, balances) and `tests/reference/hydrocracker_literature_check.py`
   (both layouts against published ranges, recorded in the docs' Validation).

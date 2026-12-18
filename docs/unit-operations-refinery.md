@@ -3324,7 +3324,21 @@ Changing a setting that fixes the unit's shape (`gas_loop`, the bed counts, the 
 
 **Simplifications** beyond those of `Hydrocracker`: cracked-product properties (the Watson K shift `dKw` behind their SG and volume) are reported with stage 1's constants, because the `"cracked"` attribute does not record which stage made a molecule (elements are carried exactly either way); and a `target` shifts stage 1's cracking inlet temperature only.
 
-**Stage 2 is steep in temperature.** With everything else at the defaults (shared loop), stage 2 inlets of 355, 360 and 365 °C give 13.0, 66.7 and 96.4 % per pass, a UCO recycle of 2.05, 0.50 and 0.36 times the fresh feed, and 48.4, 46.6 and 42.3 wt% diesel. A 5 K change is only about 22 % more rate constant at E = 130 kJ/mol, so something amplifies it, probably the heat released in the adiabatic stage 2 beds; this is not diagnosed. Until stage 2 is fitted to data, treat the size of this swing as a property of the illustrative constants, and expect a re-solve far from the default to take more recycle passes (the 365 °C case took 13 minutes).
+**Stage 2 is steep in temperature.** With everything else at the defaults (shared loop), stage 2 inlets of 355, 360 and 365 °C give 13.0, 66.7 and 96.4 % per pass, a UCO recycle of 2.05, 0.50 and 0.36 times the fresh feed, and 48.4, 46.6 and 42.3 wt% diesel. A 5 K change is only about 22 % more rate constant at E = 130 kJ/mol. Two feedbacks amplify it, and `tests/reference/two_stage_stage2_sensitivity_check.py` separates them:
+
+| stage 2 per-pass conversion | 355 °C | 360 °C | 365 °C |
+|---|---|---|---|
+| one pass, feed fixed, isothermal beds (the catalyst alone) | 42 % | 49 % | 56 % |
+| one pass, feed fixed, adiabatic beds (+ bed heat) | 56 % | 67 % | 79 % |
+| recycle loop closed, isothermal beds (+ throughput) | 13 % | 21 % | 37 % |
+| recycle loop closed, adiabatic beds (both) | 19 % | 67 % | 96 % |
+| full model | 13 % | 67 % | 96 % |
+
+- **Recycle throughput (the larger one).** Stage 2's catalyst is fixed by `lhsv_stage2` on the fresh feed, but its feed is the recycle. Less conversion means more recycle on the same catalyst and so less conversion again: at 360 °C, the 355 °C case's 4.2-fold recycle rate drops one pass from 67 % to 15 %.
+- **Bed heat.** Less cracking releases less heat, so the adiabatic beds (8--23 K rises at the default) run cooler; within one pass this nearly doubles the temperature response.
+- **Not composition.** The 355 and 365 °C recycle oils, fed at the default rate, convert 68 and 67 %.
+
+The closed loop is `Hr = r_eff (H1 + (1 - x) Hr)` on the per-pass curve, with the effective recycle fraction (0.936) taken from the 360 °C solve, so that row matches by construction; at 355 °C the full model's effective fraction rises to 0.957, which probably accounts for most of the remaining 19 vs 13 %. Both feedbacks are real in recycle-to-extinction units, which is why they are run on conversion control; their size here comes from the illustrative constants. In this model, compare cases at fixed stage 2 conversion rather than fixed `T_stage2` where the comparison matters (there is no stage 2 `target` yet), and expect a re-solve far from the default to take more recycle passes (the 365 °C case took 13 minutes).
 
 Example: `examples/84_refinery_two_stage_hydrocracker.ipynb` (both gas-loop layouts on one VGO, a stage 2 temperature sensitivity, and how to take the gradient).
 
