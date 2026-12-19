@@ -3226,7 +3226,7 @@ What does not agree, and why:
 
 | Key | Reference | Used for | How checked |
 |---|---|---|---|
-| C1 | Laxminarasimhan, C.S.; Verma, R.P.; Ramachandran, P.A. "Continuous lumping model for simulation of hydrocracking." *AIChE J.* **1996**, 42(9), 2645--2653. doi:10.1002/aic.690420925 | Continuous-lumping form: `theta`, `k(theta)`, `D(k)`, `p(k, K)`, the mass-conservation normalisation | Title, journal, volume, issue, pages and DOI confirmed by web search (publisher and index listings). The paper was **not reached**: the equations are as restated in the later literature, from recollection -- **equation numbers not given, forms unverified**; the published parameter values are **not used**. |
+| C1 | Laxminarasimhan, C.S.; Verma, R.P.; Ramachandran, P.A. "Continuous lumping model for simulation of hydrocracking." *AIChE J.* **1996**, 42(9), 2645--2653. doi:10.1002/aic.690420925 | Continuous-lumping form: `theta`, `k(theta)`, `D(k)`, `p(k, K)`, the mass-conservation normalisation | Title, journal, volume, issue, pages and DOI confirmed by web search (publisher and index listings). The paper was **not reached**: the forms follow its restatements in C12 and C23 (both read, which agree), not the paper itself; the published parameter values are **not used**. |
 | C12 | Ayafor, C. "Dynamic Modeling and Advanced Control of a Refinery Hydrocracker Process." M.S. thesis, West Virginia University, **2018**. https://researchrepository.wvu.edu/etd/7157 | Continuous-lumping forms with equation numbers (Eqs. 2.4--2.9): `k(theta)`, `D(k)`, `p(k, K)`; the bench data (Table 1) and fitted parameters (Fig. 3.5) of the [lumping check](#refinery-hydrocracker-validation); the two layouts (Fig. 1.1) | Read. A secondary source restating C1. Its 400 °C parameters, read off the plots, are used **only** in the lumping check, not as the unit's defaults. |
 | C2 | Stangeland, B.E. "A kinetic model for the prediction of hydrocracker yields." *Ind. Eng. Chem. Process Des. Dev.* **1974**, 13(1), 71--76. doi:10.1021/i260049a013 | Discrete-lump form (reactivity rising with boiling point, a product-distribution rule) | Title and DOI confirmed by web search; issue and pages as in the issue (unverified). Form only, qualitative. |
 | C3 | Mohanty, S.; Saraf, D.N.; Kunzru, D. "Modeling of a hydrocracking reactor." *Fuel Process. Technol.* **1991**, 29, 1--17 | Discrete-lump scheme on a commercial reactor | Not checked (unverified); qualitative only. |
@@ -3255,11 +3255,11 @@ What does not agree, and why:
 ### What is not done
 
 - **Laxminarasimhan et al. (1996) is still not reproduced** (the paper could not be reached). The continuous-lumping forms are checked instead against Ayafor's bench test with his parameters ([Validation](#refinery-hydrocracker-validation)). The unit's own constants are not fitted to any plant, so its absolute slate is illustrative.
-- **No example notebook** (VDU -> hydrocracker -> jet/ULSD pools). The pieces were checked when written: a VDU VGO feeds the unit, and `product_stream`/`product_char` feed `BlendComponent.from_stream`.
+- **No VDU -> hydrocracker -> jet/ULSD pools example.** `examples/84_refinery_two_stage_hydrocracker.ipynb` runs the two-stage unit with both gas loops on a straight-run VGO, and `examples/67_refinery_dynamic_hydrocracker.ipynb` the dynamic unit; the VDU results table above is a reference script (`tests/reference/hydrocracker_vdu_results_check.py`). The pieces were checked when written: a VDU VGO feeds the unit, and `product_stream`/`product_char` feed `BlendComponent.from_stream`.
 - **The fractionator is not a column** (above), so no duties; jet smoke and freeze points are not computed.
 - **Deactivation** is the `activity` multiplier of either catalyst, a differentiable parameter that `difflow.reconciliation.tracking` can track; not wired up or demonstrated.
 - **Not a difflow `Flowsheet` object**: both tears are the unit's own.
-- Out of scope (as the issue says): residue hydrocracking, hydrogen-network optimisation, cycle-length optimisation, dynamics; two-stage units are not built (the pieces would compose).
+- Out of scope (as the issue says): residue hydrocracking, hydrogen-network optimisation, cycle-length optimisation. Dynamics are `DynamicHydrocracker` (series layout only; [Dynamic operation](#dynamic-operation)); the two-stage layout is [its own unit](#the-two-stage-hydrocracker) and has no dynamic version.
 
 (refinery-two-stage-hydrocracker)=
 ## The two-stage hydrocracker
