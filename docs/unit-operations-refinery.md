@@ -3017,12 +3017,9 @@ print(res.table())
 res.outputs["conversion.per_pass"], res.outputs["kerosene.yield"], res.outputs["h2.chemical_nm3_m3"]
 ```
 
-```
-fresh VGO -> [pretreat beds] -> (+ UCO recycle) -> [cracking beds] -> cooler -> HPS -> fractionator
-                 ^ quench                ^ quench to each bed inlet            |        |   off-gas, LPG, LN, HN,
-treat gas -------+-----------------------+                      recycle gas <--+        |   kerosene, diesel, UCO
-    ^ makeup H2  <- compressor <- purge <- amine <- KO drum                             +-> UCO bleed / recycle
-```
+![Series-flow hydrocracker: fresh VGO through the pretreat reactor R1 straight into the cracking reactor R2, effluent cooled to the HP separator, separator vapour through amine, purge and compressor back as treat gas and quench, separator liquid to the fractionator, whose bottoms are split into a UCO bleed and a recycle to the R2 inlet](../images/refinery/hydrocracker-series.svg)
+
+**Inputs and outputs.** The unit takes two streams: the fresh VGO (a stream on the characterization's pseudo-components, `F_<name>`, T, P) and makeup hydrogen (`makeup`, a composition; its rate is solved to hold `h2_oil`). It returns eight products, `res.product_stream(name)` for any of `off_gas`, `lpg`, `light_naphtha`, `heavy_naphtha`, `kerosene`, `diesel`, `uco` and `uco_bleed`, plus four utility outlets in `res.streams`: `purge`, `acid_gas` (H2S from the amine), `hps_water` (sour water with the NH3) and `makeup`. Everything else (temperatures, bed rises, H2, conversions, product qualities) is in `res.outputs` ([below](#refinery-hydrocracker-outputs)). The [two-stage unit](#refinery-two-stage-hydrocracker) takes and returns the same streams.
 
 The unit carries every pseudo-component from the lightest up to the heaviest one in the feed above `trace` of its pseudo-component mass (default 1e-4; a VDU product carries every cut at some trace level, and what is left out is `dropped_mass_fraction`). A VDU VGO goes in as it is (`F_<char.names>`); `hydrotreating.straight_run_cut(char, 370 + 273.15, 560 + 273.15, rate)` is an idealized one.
 
@@ -3044,7 +3041,7 @@ r_i = f k_max exp(-E/R (1/T - 1/T_ref)) kappa_i c_i (c_H2/c_ref)^m / (1 + K_N(T)
 
 with `f = activity x effectiveness x wetting`, `c_i` the cut's fugacity-equivalent liquid concentration, `c_Norg` the total **organic nitrogen** concentration of the liquid (both nitrogen classes, all cuts -- the nitrogen the pretreat bed left), `K_N(T) = K_N exp(-dH_N/R (1/T - 1/T_ref))` (Langmuir adsorption inhibition: basic nitrogen adsorbs on the acid sites) and `m = 0` by default (first order in hydrocarbon, as the lumping models are). The hydrotreating network runs alongside on the cracking catalyst (`HCKineticParams.hdt`, default `CRACK_BED_HDT_PARAMS`, its own cracking leak off).
 
-**Continuous lumping** (`scheme="continuous"`, the default), after Laxminarasimhan, Verma & Ramachandran (1996). Each cut has a normalised boiling point `theta = (Tb - T_low)/(T_high - T_low)` and reactivity `kappa = theta^(1/alpha)` (`k = k_max theta^(1/alpha)`). The species-type distribution is `D(k) = dN/dk = N0/(alpha k_max^(1/alpha)) k^(1/alpha - 1)` and the yield distribution of species of reactivity `k` formed by cracking species of reactivity `K`
+**Continuous lumping** (`scheme="continuous"`, the default), after Laxminarasimhan, Verma & Ramachandran (1996). Each cut has a normalised boiling point `theta = (Tb - T_low)/(T_high - T_low)` and reactivity `kappa = theta^(1/alpha)` (`k = k_max theta^(1/alpha)`). The species-type distribution is `D(k) = dN/dk = N alpha / k_max^alpha k^(alpha - 1)` (species uniform in `theta`) and the yield distribution of species of reactivity `k` formed by cracking species of reactivity `K`
 
 ```
 p(k, K) = [exp(-((k/K)^a0 - 0.5)^2 / a1) - exp(-0.25/a1) + delta (1 - k/K)] / (S0 sqrt(2 pi))
@@ -3053,7 +3050,7 @@ p(k, K) = [exp(-((k/K)^a0 - 0.5)^2 / a1) - exp(-0.25/a1) + delta (1 - k/K)] / (S
 with `S0` from mass conservation, `int_0^K p(k, K) D(k) dk = 1`. `p(K, K) = 0` (a species does not crack to itself) and `p(0, K) ∝ delta` (light ends). On the grid the cracked mass of cut `i` is shared between the gas bin (below the lightest cut's lower edge) and every lighter cut `j` in proportion to `int_bin_j p(k(theta), K_i) D(k(theta)) dk/dtheta dtheta` (8-point Gauss-Legendre per bin), normalised over the bins -- the `S0` normalisation, discretised. Products of cut `i` stop at its lower cut edge: a cracked molecule always leaves its parent's cut. The weights distribute the parent's **carbon** (the paper's distribution is by mass; the two differ by the products' carbon fraction, 84--87 wt%).
 
 ```{note}
-**These equations are not checked against the paper.** The paper (AIChE J. 42(9), 2645--2653, 1996) could not be reached from here; the forms above are the model as it is restated in the later literature that uses it, from recollection, so they are given **without equation numbers** and are marked unverified. Web-search snippets of citing papers corroborate parts of it -- five tuning parameters (`alpha`, `a0`, `a1`, `delta`, `k_max`) and an `exp(-(0.5)^2/a1)` term in the yield distribution -- which is not a check of the whole form. One consequence of the forms *as stated* is worth checking against the original: with `k = k_max theta^(1/alpha)` and that `D(k)`, the number of species per unit `theta` goes as `theta^(1/alpha^2 - 1)` -- uniform only at `alpha = 1`. The code follows the stated forms (`species_density` is computed from them, not assumed uniform). The paper's own parameter values are **not used** and their yield-versus-conversion results are **not reproduced** (below).
+**The original paper is not checked; a later restatement is.** The paper (AIChE J. 42(9), 2645--2653, 1996) could not be reached from here. `k(theta)` and `D(k)` follow Ayafor (2018), Eqs. 2.4 and 2.5, which restate the model with equation numbers (ref. C12, read). An earlier version used `D(k) = N0/(alpha k_max^(1/alpha)) k^(1/alpha - 1)`, from recollection, which made the species density per unit `theta` go as `theta^(1/alpha^2 - 1)`; Ayafor's form gives a uniform density, and `species_density` now returns it. The yield distribution matches Ayafor's Eq. 2.6 up to the width convention: he writes `exp(-(((k/K)^a0 - 0.5)/a1)^2)`, so the `a1` here is his `a1` squared. The unit's defaults do not use either paper's parameter values. The forms themselves are checked against Ayafor's bench data, with his parameters, in [Validation](#refinery-hydrocracker-validation).
 ```
 
 **Discrete lumps** (`scheme="discrete"`): TBP lumps (`lump_edges`, default naphtha < 165 °C < kerosene < 260 °C < diesel < 370 °C < VGO), a relative reactivity per lump (`lump_k`) and a selectivity row per lump (`lump_selectivity`: shares of a parent's cracked carbon to gas and each lighter lump), each product lump's share spread uniformly in `theta` over its cuts lighter than the parent (that spreading is this coding's assumption). The form is Stangeland's (1974) and the lump form of Mohanty, Saraf & Kunzru (1991); the default numbers are illustrative, not theirs. Both schemes reduce to one reactivity vector and one row-stochastic matrix, computed once per solve (`HCKinetics.prepare`) from the cut boiling points, so a TBP point of the assay moves them.
@@ -3069,7 +3066,7 @@ The cut's critical constants and K-values stay the feed pseudo-component's (as i
 
 **Hydrogen and heat.** Hydrogen consumption is the **hydrogen balance** of each event -- H atoms in the products (cuts, gas, H2S, NH3) less those of the parent, halved -- so it follows the conversion and the slate, not a separate correlation. C, S and N are conserved by construction and H through the H2 drawn; `check_element_conservation` is zero to round-off. Heat is per H2: an event making `n` molecules from one breaks `n - 1` C--C bonds, each with one H2 and the heat of n-hexane + H2 -> n-butane + ethane (`SCISSION_HEAT`, -42.55 kJ/mol); the rest of the H2 (saturation of the products, heteroatom removal) releases the benzene + 3 H2 -> cyclohexane heat per H2 (`SATURATION_HEAT_PER_H2`, -68.7 kJ/mol H2). Both are 298 K values from the shared [thermochemistry table](#refinery-thermochemistry), a deliberate simplification: the hydrotreater's own aromatics heats are Cp-integrated to the bed temperature since #338, 3--5 % larger at 350--420 °C. The residue desulfurizer's `CCR_HEAT_PER_H2` is the same 298 K value.
 
-**Constants.** Every number in `HCKineticParams` (`k_max`, `E`, `alpha`, `a0`, `a1`, `delta`, `K_N`, `dH_N`, `dKw`, the lump tables) is **illustrative**: chosen here so that the default VGO cracks about 70 % per pass with 380 °C bed inlets (WABT near 395 °C), LHSV 1.5 h⁻¹ and 150 bar, with bed rises of 19--28 K and a middle-distillate-selective slate. Published hydrocracking parameters belong to one catalyst and one feed; a predictive slate needs the yield-distribution parameters fitted to the unit's own test runs (`difflow.estimation`). The commercial yield models (UOP Unicracking, Chevron Lummus ISOCRACKING, Shell, Axens) are proprietary; nothing here is equivalent to them.
+**Constants.** Every number in `HCKineticParams` (`k_max`, `E`, `alpha`, `a0`, `a1`, `delta`, `K_N`, `dH_N`, `dKw`, the lump tables) is **illustrative**: chosen here so that the default VGO cracks about 65--70 % per pass with 380 °C bed inlets, LHSV 1.5 h⁻¹ and 150 bar, with a total cracking-bed rise near 110 K and a middle-distillate-selective slate (`a0` was raised from 1 to 2 when `D(k)` was corrected to the uniform-in-`theta` form, which on its own sent the default unit to 83 % conversion and a naphtha slate). Published hydrocracking parameters belong to one catalyst and one feed; a predictive slate needs the yield-distribution parameters fitted to the unit's own test runs (`difflow.estimation`). The commercial yield models (UOP Unicracking, Chevron Lummus ISOCRACKING, Shell, Axens) are proprietary; nothing here is equivalent to them.
 
 (refinery-hydrocracker-fractionator)=
 ### Fractionator and UCO recycle
@@ -3131,26 +3128,28 @@ Feeds: the LVGO + HVGO of a `VacuumColumn` on the idealized atmospheric residue 
 | | light VGO, once-through | light VGO, 60 % UCO recycle | heavy VGO, once-through |
 |---|---|---|---|
 | fresh feed | 45.1 kg/s; 2.91 wt% S, 2214 wppm N | same | 48.5 kg/s; 4.10 wt% S, 2948 wppm N |
-| to the cracker | 137 wppm S, 0.012 wppm N | 89 wppm S, 0.008 wppm N | 1.2 wppm S, < 0.001 wppm N |
-| WABT pretreat / cracking | 400.5 / 395.0 °C | 399.8 / 390.9 °C | 423.3 / 379.0 °C |
-| bed rises, cracking | 28.0, 26.2, 22.5, 19.8, 18.8 K | 16.3, 17.3, 16.6, 15.8, 15.8 K | 22.9, 23.3, 21.4, 19.7, 19.3 K |
-| conversion (370 °C+), per pass / overall | 68.8 / 68.8 % | 46.7 / 68.7 % | 45.4 / 45.4 % |
-| off-gas, LPG (wt%) | 1.07, 1.24 | 1.22, 1.07 | 1.24, 1.23 |
-| light, heavy naphtha (wt%) | 2.56, 10.43 | 2.20, 9.23 | 0.98, 5.58 |
-| kerosene, diesel (wt%) | 24.52, 30.93 | 22.99, 33.97 | 14.90, 23.17 |
-| UCO bleed (wt%) | 29.48 | 29.60 | 52.10 |
-| naphtha / middle distillate | 0.234 | 0.201 | 0.172 |
-| chemical H2 | 278 Nm³/m³ (1649 scf/bbl, 2.69 wt%) | 264 Nm³/m³ (1569 scf/bbl) | 312 Nm³/m³ (1853 scf/bbl) |
-| kerosene SG; diesel SG, cetane index | 0.789; 0.840, 65.6 | 0.790; 0.842, 65.4 | 0.830; 0.883, 47.2 |
-| UCO BMCI | 33.1 | 34.0 | 50.1 |
-| closure (worst of mass, C, H, S, N) | 2e-15 | 2e-12 | 1e-15 |
-| tears | gas 2e-13 | gas 2e-13; UCO 8.3e-10 relative, 13 Anderson passes | gas 1e-13 |
+| to the cracker | 117 wppm S, 0.011 wppm N | 82 wppm S, 0.008 wppm N | 1.3 wppm S, < 0.001 wppm N |
+| WABT pretreat / cracking | 399.6 / 394.4 °C | 399.1 / 390.3 °C | 422.1 / 378.7 °C |
+| bed rises, cracking | 26.2, 25.0, 21.7, 19.3, 18.3 K | 15.1, 16.2, 15.7, 15.1, 15.2 K | 22.0, 22.6, 20.8, 19.3, 19.0 K |
+| conversion (370 °C+), per pass / overall | 65.5 / 65.5 % | 43.2 / 65.5 % | 42.9 / 42.9 % |
+| off-gas, LPG (wt%) | 1.12, 2.41 | 1.29, 2.20 | 1.26, 1.93 |
+| light, heavy naphtha (wt%) | 3.27, 8.10 | 2.92, 7.13 | 1.54, 4.33 |
+| kerosene, diesel (wt%) | 20.54, 31.99 | 18.93, 35.14 | 12.18, 23.41 |
+| UCO bleed (wt%) | 32.64 | 32.56 | 54.43 |
+| naphtha / middle distillate | 0.216 | 0.186 | 0.165 |
+| chemical H2 | 275 Nm³/m³ (1629 scf/bbl, 2.66 wt%) | 261 Nm³/m³ (1549 scf/bbl) | 310 Nm³/m³ (1839 scf/bbl) |
+| kerosene SG; diesel SG, cetane index | 0.790; 0.841, 65.7 | 0.791; 0.843, 65.5 | 0.830; 0.884, 47.2 |
+| UCO BMCI | 33.1 | 34.1 | 50.3 |
+| closure (worst of mass, C, H, S, N) | 1e-15 | 7e-14 | 1e-15 |
+| tears | gas 3e-14 | gas 1e-13; UCO 6.4e-11 relative, 14 Anderson passes | gas 5e-14 |
 
-All three columns were recomputed for two changes together: the pretreat bed's aromatics dehydrogenation restricted to hydro-aromatics (see [the hydrotreater's rate laws](#refinery-hydrotreater-kinetics)), and the pretreat HDN made three times faster with `k_max` lowered from 1.5e-6 to 0.8e-6 to keep the light VGO near 70 % per pass (see [the pretreat bed](#refinery-hydrocracker-layout) for why). Against the earlier values, the cracker now sees essentially no organic nitrogen: 0.012 wppm on the light VGO (was 43) and less than 0.001 on the heavy one (was 17). Nitrogen inhibition therefore no longer limits these cases. With less basic nitrogen inhibiting HDS, and the pretreat bed saturating more, the pretreat bed desulfurizes further (137 against 971 wppm S on the light VGO) and runs 6--8 K hotter. The light VGO's conversion moves from 70.0 to 68.8 % once-through, and from 69.1 to 68.7 % overall with the recycle. On the heavy VGO the lower `k_max` outweighs the inhibition removed: conversion falls from 55.6 to 45.4 % and chemical H2 from 347 to 312 Nm³/m³. The light VGO's cracking-bed rises now fall bed by bed (28 to 19 K) instead of rising: the nitrogen that used to hold back the first beds, and was removed bed by bed, is gone.
+Recomputed in December 2026, after the `D(k)` correction (species uniform in `theta`) and `a0` raised from 1 to 2, with `tests/reference/hydrocracker_vdu_results_check.py` (about 10 minutes; the feed rows reproduce the earlier table exactly, so the setup is the same). Against the table it replaces: per-pass conversion 68.8 to 65.5 % (light, once-through), 46.7 to 43.2 % (light, recycle) and 45.4 to 42.9 % (heavy); kerosene 24.5 to 20.5 wt% and diesel 30.9 to 32.0 wt% (light, once-through); LPG about doubles (1.2 to 2.4 wt%); chemical H2 1649 to 1629 scf/bbl. The pretreat kinetics did not change, but the sulfur reaching the cracker fell from 137 to 117 wppm on the light VGO; the pretreat shares the gas loop with the cracker, which is the likely path (not traced).
 
-Read these as the shape of the answer: every cracking constant is illustrative. A few things they show, all of which follow from the model rather than being tuned in: the recycle at the same catalyst and temperature *lowers* the per-pass conversion (a recycle reactor is less efficient than plug flow) and the overall conversion slightly, and buys selectivity -- 3.0 wt% more diesel, less naphtha per middle distillate, less H2; the heavy, aromatic VGO consumes more hydrogen, gives denser, lower-cetane products (its products inherit its lower Watson K through `Kw_feed + dKw`) and a higher-BMCI UCO; its pretreat bed rises 79 K, which a real unit would quench harder (the pretreat quench is a spec).
+Before that, all three columns were recomputed for two changes together: the pretreat bed's aromatics dehydrogenation restricted to hydro-aromatics (see [the hydrotreater's rate laws](#refinery-hydrotreater-kinetics)), and the pretreat HDN made three times faster with `k_max` lowered from 1.5e-6 to 0.8e-6 to keep the light VGO near 70 % per pass (see [the pretreat bed](#refinery-hydrocracker-layout) for why). Against the earlier values, the cracker now sees essentially no organic nitrogen: 0.012 wppm on the light VGO (was 43) and less than 0.001 on the heavy one (was 17). Nitrogen inhibition therefore no longer limits these cases. With less basic nitrogen inhibiting HDS, and the pretreat bed saturating more, the pretreat bed desulfurizes further (137 against 971 wppm S on the light VGO) and runs 6--8 K hotter. The light VGO's conversion moves from 70.0 to 68.8 % once-through, and from 69.1 to 68.7 % overall with the recycle. On the heavy VGO the lower `k_max` outweighs the inhibition removed: conversion falls from 55.6 to 45.4 % and chemical H2 from 347 to 312 Nm³/m³. The light VGO's cracking-bed rises now fall bed by bed (28 to 19 K) instead of rising: the nitrogen that used to hold back the first beds, and was removed bed by bed, is gone.
 
-Measured 2026-10-16 on an Apple-silicon laptop (CPU), 50 kg/s straight-run VGO: compiling a once-through unit and its first solve take about 50 s and a further solve about 2.5 s (the gas tear: substitution passes, then Newton); with the UCO recycle (`uco_recycle=0.5`) the compile is about 2 min and a solve about 12 s. A reverse-mode gradient adds one compile: `jax.grad` of the once-through per-pass conversion with respect to `T_crack` takes about 80 s and 6 GB. The recycle-ratio gradient was last measured at about 30 min and 11 GB (its adjoint runs 60 vector-Jacobian products of the loop per cotangent) and has not been re-timed. Neither gradient is in the per-commit suite.
+Read these as the shape of the answer: every cracking constant is illustrative. A few things they show, all of which follow from the model rather than being tuned in: the recycle at the same catalyst and temperature *lowers* the per-pass conversion (a recycle reactor is less efficient than plug flow), leaves the overall conversion where it was (65.5 % either way; it was 0.1 point lower with the old `D(k)`), and buys selectivity -- 3.2 wt% more diesel, less naphtha per middle distillate, less H2; the heavy, aromatic VGO consumes more hydrogen, gives denser, lower-cetane products (its products inherit its lower Watson K through `Kw_feed + dKw`) and a higher-BMCI UCO; its pretreat bed rises 78 K, which a real unit would quench harder (the pretreat quench is a spec).
+
+Measured 2026-12-19 (`tests/reference/hydrocracker_timing_check.py`) on a 4-core Linux cloud container (Xeon 2.1 GHz, CPU, 15 GB; the earlier figures, on an Apple-silicon laptop before the fix, were about a third of these), 50 kg/s straight-run VGO, after the D(k) fix: building a once-through unit, compiling it and its first solve take about 140 s (peak 2.4 GB) and a further solve about 6.5 s (the gas tear: substitution passes, then Newton); with the UCO recycle (`uco_recycle=0.5`) about 6 min (4.1 GB) and a solve about 40 s. A reverse-mode gradient adds one compile: `jax.grad` of the once-through per-pass conversion with respect to `T_crack` (2.30e-2 per K) takes about 4 min and brings the process to 3.6 GB. The recycle-ratio gradient was last measured on the laptop at about 30 min and 11 GB (its adjoint runs 60 vector-Jacobian products of the loop per cotangent) and has not been re-timed. Neither gradient is in the per-commit suite.
 
 **Gradients** (measured when the model was written): kerosene yield, per-pass conversion and chemical H2 consumption with respect to the cracking inlet temperature, the reactor pressure and the 70 % TBP point of the assay (the feed's mass per cut held, so its moles move with the cut molecular weights), on the once-through light VGO; and overall conversion, diesel yield and chemical H2 with respect to the UCO recycle fraction, through the UCO tear's adjoint. One reverse-mode Jacobian each, against Richardson-extrapolated central differences (steps 0.5 K, 1 bar, 1 K; 0.02 in the recycle fraction) at `rtol` 1e-5.
 
@@ -3163,6 +3162,60 @@ Measured 2026-10-16 on an Apple-silicon laptop (CPU), 50 kg/s straight-run VGO: 
 - the kerosene and diesel entering `BlendPool("jet")` / `BlendPool("ulsd")` through `BlendComponent.from_stream` with the unit's gravity, sulfur and cetane index; `hcu_block` delta vectors passing `check_delta_vectors`;
 - the pieces: element conservation of both schemes at a point (1e-12 of the cracked flow), the distribution matrix row-stochastic with nothing landing in the parent's cut or heavier, reactivity rising with boiling point, the yield distribution's end points, `species_density` as derived, the product property chain (Watson K, Twu MW, H/C consistent with the H mass fraction), organic-N inhibition, the fractionator's shares (exactly zero UCO below `T_uco - w`), the adjoint fixed point against the implicit-function closed form, a cracking bed's conversion rising with temperature, the pretreat bed removing 95 %+ of the nitrogen; pins: the scission and saturation heats against the model-compound table, BMCI at its anchors (n-heptane 0, benzene 100).
 
+(refinery-hydrocracker-validation)=
+### Validation against published data
+
+Tests check the code, not the physics, so these comparisons are scripts run by hand (`tests/reference/`), and their results are recorded here. Two kinds of check are possible. The first is the **kinetic forms against a bench test with published parameters**. The second is the **whole unit against published operating ranges**, which can only be loose because every unit constant is illustrative.
+
+**Continuous lumping against Ayafor (2018).** `tests/reference/hydrocracking_lumping_check.py` takes the feed and product of a bench hydrocracking test on Maya crude: 42 lumps by boiling point, 400 °C, 8.3 MPa, LHSV 0.5 h⁻¹ (Ayafor's Table 1, p. 23; the data are Elizalde and Ancheyta's). It also takes Ayafor's five continuous-lumping parameters at 400 °C, read off his Fig. 3.5: `alpha` 0.26, `a0` 1.33, `a1` 22.5 (his convention, so 506 here), `delta` 3.4e-5 and `ln k_max` -0.6 (h⁻¹). It runs them through **this module's** `continuous_distribution` in his isothermal, first-order plug-flow model (residence time 1/LHSV), solved exactly by a matrix exponential. The reactor, hydrogen and heat are not involved, so what is checked is the reactivity law, the species density, the yield distribution and the bin integration.
+
+| wt% of product | feed | measured | model, his parameters | model, old `D(k)` |
+|---|---|---|---|---|
+| gases (< 38 °C) | 0.0 | 2.2 | 2.0 | 0.0 |
+| gasoline (38--107 °C) | 3.3 | 2.1 | 4.4 | 3.4 |
+| kerosene (107--191 °C) | 7.0 | 9.9 | 9.0 | 7.2 |
+| diesel (191--288 °C) | 13.9 | 18.4 | 17.3 | 14.5 |
+| fuel oil (288--385 °C) | 14.3 | 18.3 | 18.7 | 15.9 |
+| residue (> 385 °C) | 61.5 | 49.1 | 48.5 | 59.1 |
+| worst error in the cumulative curve | 15.7 | -- | **2.1** | 10.3 |
+
+(The classes are the lump groups of Ayafor's table. "Feed" is the no-reaction answer.) With the published parameters, the implementation reproduces the measured product to 2.1 wt% everywhere on the cumulative curve. It gets the residue conversion (61.5 -> 48.5 against 49.1) and the light ends right, and it overpredicts gasoline by 2.3 points. The measured gasoline *falls* across the test, which first-order cracking cannot produce. The species density this module used before the correction leaves the feed nearly uncracked (worst error 10.3), because it puts almost no species at low reactivity for products to land on. That is the evidence for the `D(k)` correction above. The parameters are read off small plots: `k_max` x 0.8 gives a worst error of 2.0 and x 1.25 gives 5.0, so the agreement does not hinge on reading the plot exactly. A five-parameter least-squares refit with this code was also tried. It is ill-posed on a single test (`a1` runs off to 1e9, a flat `p(k, K)`, at the same residual), so it says nothing about the forms and is not used.
+
+This validates the lumping forms, not the unit's constants: Ayafor's parameters belong to one catalyst, one heavy crude and LHSV 0.5, and the unit's defaults are not them.
+
+**The whole units against published ranges.** `tests/reference/hydrocracker_literature_check.py` solves both layouts on the straight-run VGO of the [two-stage checks](#refinery-two-stage-hydrocracker-checks): 370--560 °C, 50 kg/s, from a crude of SG 0.86 with 1.8 wt% S and 1500 wppm N. Unit defaults are used otherwise (150 bar, 1500 Nm³/m³, LHSV 1.5 h⁻¹, cracking inlets 380 °C). It runs five cases:
+
+- `once`: series flow, once through.
+- `clg`: series flow with `uco_recycle = 0.833`. That is the recycle fraction that, at the 60 % per pass of a published single-stage recycle design (C17: 90 % conversion, ~60 % per pass, 18 000 BPSD UCO on 36 000 BPSD fresh), gives 90 % overall and recycle/fresh 0.5.
+- `clg400`: the same with 400 °C cracking inlets (it does not solve: see below).
+- `two`, `sep`: the two-stage defaults, with a shared loop and with separate loops.
+
+No constant was tuned to these numbers.
+
+| | published | series, once-through | series, `clg` | two-stage |
+|---|---|---|---|---|
+| conversion per pass | once-through 30--80 % (C13), 40--60 % (C17); recycle design ~60 % (C17); stage 1 40--60 %, stage 2 50--80 % (C19, C20) | 65.8 % | 22.1 % | stage 1 64.5 %, stage 2 66.7 % (whole unit 65.6 %) |
+| overall conversion | 90 % (C17, recycle); ~99 % (two-stage, recycle to extinction) | 65.8 % | 62.9 % | 98.5 % |
+| recycle / fresh | 0.25--0.70 by volume (C13); 0.5 (C17); CFR 1.3--1.6 (C16) | 0 | 1.85 | 0.50 |
+| chemical H2 | 1000--2000 scf/bbl mild, 2000--3000 severe (C14); 2080 scf/bbl two-stage pilot (C18) | 1626 | 1463 | 2028 |
+| C5+ liquid, vol% of feed | 110 (C18, at 58 % per pass) | 108.3 | 107.3 | 111.3 |
+| cracking-bed rise | treating beds 28--42 K by guideline; cracking beds held lower (C13 and AFPM answer books) | 18--27 K | 7--10 K | 15--18 K stage 1, 8--23 K stage 2 |
+| organic N to the cracker | below 20 ppm (C19); 20--60 ppmw typical slip (AFPM 2019) | 0.012 wppm | 0.006 wppm | 0.031 wppm (stage 2: 0.012) |
+| diesel cetane | CCI above 70 for heavy diesel (C16 pilot) | 66.1 (CI, D4737) | 65.7 | 65.8 |
+| kerosene aromatics | 10.6 (two-stage) vs 14.2 (single-stage) wt% monoaromatics (C16) | 19.1 vol% | 20.5 vol% | 20.2 vol% |
+| kerosene + diesel, wt% of feed | -- | 51.0 | 51.1 | 77.7 |
+
+What agrees: the once-through unit sits inside every published range it can be compared with. That covers conversion, H2 (mid-range for a mild unit), C5+ volume gain (108 against 110 vol%) and bed rises below the treating-bed guideline.
+
+What does not agree, and why:
+
+- **Series flow with recycle at the same temperature.** At the design's recycle fraction the series unit reaches 22 % per pass and 63 % overall, not 60 and 90, and recycles 1.85 times the fresh feed rather than 0.5. Its catalyst amount and temperature were set for once-through operation (about 66 % at 380 °C). Recycling the UCO into the same catalyst has two effects. The catalyst sees about twice the liquid, which in an isothermal first-order version of the same kinetics alone cuts per-pass conversion from 66 to 44 %. That figure is the same with all four published lumping parameter sets (C12, C23, Naderi, Boosari), so it is not a property of these constants. The beds also run cooler: the cracking WABT falls 8.6 K because a diluted feed releases less heat per kg. A real recycle unit is designed with more catalyst or a higher temperature. Raising the temperature alone does not get there: the same case at 400 °C inlets (`clg400` in the script) does not solve, because the first cracking bed runs away on the first pass. A recycle design needs more catalyst in more beds, as the two-stage defaults below have.
+- **The pretreat removes too much nitrogen.** It leaves 0.01--0.03 wppm against a typical 20--60 ppmw. With the default constants, organic-N inhibition of the cracking beds therefore plays almost no part. In the two-stage unit, the difference between the stages is stage 2's `activity` instead.
+- **Kerosene aromatics are high and cetane slightly low.** Cracked products take their saturation from a Watson K shift (`dKw = 0.3`), not from aromatics hydrogenation kinetics in the cracking beds. For the same reason the model does not reproduce the lower kerosene aromatics of the two-stage pilot (C16): both layouts give 19--20 vol%.
+
+**The two-stage unit at its defaults** matches every range it can be compared with. Stage 1 converts 64.5 % (40--60 % published) and stage 2 66.7 % per pass (50--80 %). Overall conversion is 98.5 % with a 1.5 wt% bleed, the recycle is 0.50 times the fresh feed (CFR 1.5), chemical H2 is 2028 scf/bbl (2080 in the pilot of C18), and C5+ liquid is 111 vol% (110 in C18). Stage 2 sees no NH3 and 670 Pa of H2S, against 0.31 bar of NH3 and 1.84 bar of H2S at stage 1's inlet. Middle distillate is 77.7 wt% of the fresh feed, against 51 % for the once-through series unit; the published pilot comparison (C16) shows two-stage making more middle distillate at no higher H2. These numbers are not independent of the defaults: stage 2's catalyst amount and activity were chosen (with an isothermal estimate, then this solve) to put its per-pass conversion in the published range. What the model predicts on its own is the rest: the recycle ratio, the hydrogen, the volume gain, the slate and the bed temperatures. With separate loops (1500 Nm³/m³ each), stage 1 reproduces the once-through series unit exactly: cracking WABT 667.6 K and bed rises 26.7/25.1/21.7/19.2/18.2 K, both times. That is a check of the layout, since loop 1 is then the series unit's loop. Stage 2 then converts 75.9 % per pass and sees 0.005 Pa of H2S. Overall conversion is 98.7 %, the recycle is 0.43 times the fresh feed, and chemical H2 is 2046 scf/bbl.
+
+
 (refinery-hydrocracker-planning)=
 ### Planning: `hcu_block`
 
@@ -3173,7 +3226,8 @@ Measured 2026-10-16 on an Apple-silicon laptop (CPU), 50 kg/s straight-run VGO: 
 
 | Key | Reference | Used for | How checked |
 |---|---|---|---|
-| C1 | Laxminarasimhan, C.S.; Verma, R.P.; Ramachandran, P.A. "Continuous lumping model for simulation of hydrocracking." *AIChE J.* **1996**, 42(9), 2645--2653. doi:10.1002/aic.690420925 | Continuous-lumping form: `theta`, `k(theta)`, `D(k)`, `p(k, K)`, the mass-conservation normalisation | Title, journal, volume, issue, pages and DOI confirmed by web search (publisher and index listings). The paper was **not reached**: the equations are as restated in the later literature, from recollection -- **equation numbers not given, forms unverified**; the published parameter values are **not used**. |
+| C1 | Laxminarasimhan, C.S.; Verma, R.P.; Ramachandran, P.A. "Continuous lumping model for simulation of hydrocracking." *AIChE J.* **1996**, 42(9), 2645--2653. doi:10.1002/aic.690420925 | Continuous-lumping form: `theta`, `k(theta)`, `D(k)`, `p(k, K)`, the mass-conservation normalisation | Title, journal, volume, issue, pages and DOI confirmed by web search (publisher and index listings). The paper was **not reached**: the forms follow its restatements in C12 and C23 (both read, which agree), not the paper itself; the published parameter values are **not used**. |
+| C12 | Ayafor, C. "Dynamic Modeling and Advanced Control of a Refinery Hydrocracker Process." M.S. thesis, West Virginia University, **2018**. https://researchrepository.wvu.edu/etd/7157 | Continuous-lumping forms with equation numbers (Eqs. 2.4--2.9): `k(theta)`, `D(k)`, `p(k, K)`; the bench data (Table 1) and fitted parameters (Fig. 3.5) of the [lumping check](#refinery-hydrocracker-validation); the two layouts (Fig. 1.1) | Read. A secondary source restating C1. Its 400 °C parameters, read off the plots, are used **only** in the lumping check, not as the unit's defaults. |
 | C2 | Stangeland, B.E. "A kinetic model for the prediction of hydrocracker yields." *Ind. Eng. Chem. Process Des. Dev.* **1974**, 13(1), 71--76. doi:10.1021/i260049a013 | Discrete-lump form (reactivity rising with boiling point, a product-distribution rule) | Title and DOI confirmed by web search; issue and pages as in the issue (unverified). Form only, qualitative. |
 | C3 | Mohanty, S.; Saraf, D.N.; Kunzru, D. "Modeling of a hydrocracking reactor." *Fuel Process. Technol.* **1991**, 29, 1--17 | Discrete-lump scheme on a commercial reactor | Not checked (unverified); qualitative only. |
 | C4 | Quader, S.A.; Hill, G.R. *Ind. Eng. Chem. Process Des. Dev.* **1969**, 8, 98 | Early lumped hydrocracking kinetics | Listed by the issue; not checked (unverified); not used. |
@@ -3184,17 +3238,141 @@ Measured 2026-10-16 on an Apple-silicon laptop (CPU), 50 kg/s straight-run VGO: 
 | C9 | Christianson, B. "Reverse accumulation and attractive fixed points." *Optim. Methods Softw.* **1994**, 3(4), 311--326 | Adjoint of a fixed-point iteration | Unverified (recalled); the construction was checked against the implicit-function closed form when written. |
 | C10 | Walker, H.F.; Ni, P. "Anderson acceleration for fixed-point iterations." *SIAM J. Numer. Anal.* **2011**, 49(4), 1715--1735. doi:10.1137/10078356X | Anderson acceleration of the UCO loop | Recalled, unverified. |
 | C11 | Saad, Y.; Schultz, M.H. "GMRES: a generalized minimal residual algorithm for solving nonsymmetric linear systems." *SIAM J. Sci. Stat. Comput.* **1986**, 7(3), 856--869 | The adjoint linear solve (`hydrocracking.fixed_point.gmres`, restarted GMRES(20) written out: `jax.scipy.sparse.linalg.gmres` differentiates its operator, a pullback through while loops) | Recalled, unverified. |
+| C13 | Patel, R. "Hydrocracking Design Fundamentals." Topsoe Hydrocracking Seminar, **2005**. https://www.topsoe.com/hubfs/Science%20Library/HC/Article_Hydrocracking_2004_Hydrocracking%20Design%20Fundamentals.pdf | Operating ranges (60--200 bar, 300--450 °C, LHSV 1--3 h⁻¹, 500--1700 Nm³/m³); single-stage recycle 25--70 vol% of fresh feed; a sweet stage 2 runs cooler and saturates more | Read (by a research agent, page numbers in its notes) |
+| C14 | Jechura, J. "Hydroprocessing", CBEN409 lecture slides, Colorado School of Mines, **2019**. https://people.mines.edu/jjechura/wp-content/uploads/sites/120/2019/02/CBEN409_08_Hydroprocessing.pdf | Chemical H2 1000--2000 scf/bbl (mild) and 2000--3000 scf/bbl (high severity), quoting the HP 2011 Refining Processes Handbook | Read; a secondary source |
+| C15 | NPRA **2008** Q&A Answer Book (answers by UOP, Chevron, Topsoe). https://www2.afpm.org/forms/uploadFiles/17C4900000055.filename.2008_QA_Answer_Book.pdf | Stage 2, free of N and H2S inhibition, runs at a lower temperature; per-pass conversion limited for diesel | Read |
+| C16 | Hansen, J.A.; Andersson, A.S. "Optimising middle distillate production in a hydrocracker." *Digital Refining*, April **2017** (Topsoe). https://www.topsoe.com/hubfs/Science%20Library/HC/Article_Hydrocracking_Digital%20Refining_2017_Optimising%20middle%20distillate%20production%20in%20a%20hydrocracker.pdf | Pilot comparison, single-stage vs two-stage at the same CFR: two-stage makes more middle distillate at no higher H2, with lower kerosene aromatics; commercial single-stage CFR 1.3--1.6 | Read; the yield changes are read off a bar chart (approximate) |
+| C17 | Koldachenko, N.; Yoon, H.A. "New hydrocracking developments...", AFPM AM-15-25, **2015** (CLG). https://www2.afpm.org/forms/uploadFiles/C084100000098.toc.AM-15-25_-_Koldachenko_-_Hydroprocessing.pdf | A single-stage recycle design: 90 % conversion, about 60 % per pass, 18 000 BPSD UCO on 36 000 BPSD fresh; once-through 40--60 % | Read |
+| C18 | US 2005/0103682 A1 (Chevron, Yoon et al.), Tables 1--2. https://patents.google.com/patent/US20050103682A1/en | Two-stage pilot: reactor 1 at 385 °C, reactor 2 at 354--366 °C; 58--60 % per pass; C5+ 110 vol%; 2080 scf/bbl chemical H2 | Read; which reactor is which stage is inferred from the table titles |
+| C19 | US 7,160,436 B2 (IFP, Benazzi et al.). https://patents.google.com/patent/US7160436B2/en | Stage ranges: 330--450 / 330--425 °C, LHSV 0.2--3 h⁻¹, 40--60 % per pass each stage; stage 1 effluent organic N below 20 ppm | Read; patent ranges, broad |
+| C20 | CLG ISOCRACKING technology sheet. https://www.chevronlummus.com/wp-content/uploads/2025/07/CLG-ISOCRACKING-Tech-Sheet.pdf | Stage 2 in recycle-to-extinction at 50--80 % per pass | Read |
+| C21 | US 5,447,623 A (UOP, **1995**). https://patents.google.com/patent/US5447623A/en | First-stage NH3 usually above 2000 ppmv, second stage below 200 (preferably 20) ppmv; second stage about 100--210 °F (56--117 K) cooler | Read; patent |
+| C22 | Mendes, P.S.F. et al. *Catal. Sci. Technol.* **2020**, 10, 5136--5148 (hal-02978144) | NiMoS/HUSY with NH3 and H2S needs about 125 K more than Pt/HUSY; more than 99 % of protonic sites blocked by NH3 | Abstract read only |
+| C23 | Elizalde Martínez, I. PhD thesis, UNAM, **2010** (tutor J. Ancheyta). https://ru.dgb.unam.mx/jspui/bitstream/20.500.14330/TES01000660233/3/0660233_A1.pdf | Continuous-lumping forms (Eqs. 3--10, a1 inside the square, `D(k)` as Ayafor's); Maya base-case parameters at 6.9 MPa, 400 °C, LHSV 0.5 | Read (by a research agent). It agrees with C12 on the forms. Four more readable restatements (Naderi et al. 2018, Boosari et al. 2017, Martínez Grimaldo 2011, Hamadi 2024) write the same `D(k)` |
 | -- | Hydrotreater references H1--H16 | PR flash, kinetics forms of the pretreat bed, model-compound heats, cetane index | See [the hydrotreater](#refinery-hydrotreater-references). |
 
 (refinery-hydrocracker-not-done)=
 ### What is not done
 
-- **The yield-versus-conversion cross-check is not done.** It needs the published numbers of Laxminarasimhan et al. (1996) (or Mohanty et al. 1991's plant comparison) with their parameters; neither paper could be reached, so nothing is reproduced and no agreement is claimed. The model's trends are tested (below); its absolute slate is illustrative.
-- **No example notebook** (VDU -> hydrocracker -> jet/ULSD pools). The pieces were checked when written: a VDU VGO feeds the unit, and `product_stream`/`product_char` feed `BlendComponent.from_stream`.
+- **Laxminarasimhan et al. (1996) is still not reproduced** (the paper could not be reached). The continuous-lumping forms are checked instead against Ayafor's bench test with his parameters ([Validation](#refinery-hydrocracker-validation)). The unit's own constants are not fitted to any plant, so its absolute slate is illustrative.
+- **No VDU -> hydrocracker -> jet/ULSD pools example.** `examples/84_refinery_two_stage_hydrocracker.ipynb` runs the two-stage unit with both gas loops on a straight-run VGO, and `examples/67_refinery_dynamic_hydrocracker.ipynb` the dynamic unit; the VDU results table above is a reference script (`tests/reference/hydrocracker_vdu_results_check.py`). The pieces were checked when written: a VDU VGO feeds the unit, and `product_stream`/`product_char` feed `BlendComponent.from_stream`.
 - **The fractionator is not a column** (above), so no duties; jet smoke and freeze points are not computed.
 - **Deactivation** is the `activity` multiplier of either catalyst, a differentiable parameter that `difflow.reconciliation.tracking` can track; not wired up or demonstrated.
 - **Not a difflow `Flowsheet` object**: both tears are the unit's own.
-- Out of scope (as the issue says): residue hydrocracking, hydrogen-network optimisation, cycle-length optimisation, dynamics; two-stage units are not built (the pieces would compose).
+- Out of scope (as the issue says): residue hydrocracking, hydrogen-network optimisation, cycle-length optimisation. Dynamics are `DynamicHydrocracker` (series layout only; [Dynamic operation](#dynamic-operation)); the two-stage layout is [its own unit](#the-two-stage-hydrocracker) and has no dynamic version.
+
+(refinery-two-stage-hydrocracker)=
+## The two-stage hydrocracker
+
+`difflow_refinery.hydrocracking.TwoStageHydrocracker` is the other common hydrocracker layout. The series-flow [hydrocracker](#refinery-hydrocracker) sends the unconverted oil back to the cracking reactor that also takes the pretreat effluent, with its NH3 and H2S. Here the UCO goes to a second cracking reactor of its own, which sees only scrubbed gas, so it cracks almost free of organic nitrogen, NH3 and H2S. It is built from the same pieces as `Hydrocracker` (it is a subclass) and, like it, is a library, not a palette operation.
+
+<!-- doc-test: skip: a two-stage solve compiles for minutes -->
+```python
+from difflow_refinery.hydrocracking import TwoStageHydrocracker, TwoStageHydrocrackerParams
+
+hcu = TwoStageHydrocracker(char, vgo, TwoStageHydrocrackerParams())   # shared loop, 97 % UCO recycle
+res = hcu.solve(vgo)
+res.outputs["stage1.conversion"], res.outputs["stage2.conversion"], res.outputs["conversion.overall"]
+res.stage2                                   # the second cracking reactor's ReactorResult
+```
+
+![Two-stage hydrocracker with a shared gas loop: fresh VGO through the pretreat reactor R1 and the stage 1 cracking reactor R2; the fractionator bottoms go to a separate stage 2 cracking reactor R3; both cracking effluents meet ahead of one HP separator and one recycle-gas loop, which feeds treat gas and quench to all three reactors](../images/refinery/hydrocracker-two-stage-shared.svg)
+
+![Two-stage hydrocracker with separate gas loops: as the shared layout, except that R3 has its own cooler, HP separator, amine, purge, compressor and makeup, and both separator liquids go to the one fractionator](../images/refinery/hydrocracker-two-stage-separate.svg)
+
+**Inputs and outputs** are those of the [series-flow unit](#refinery-hydrocracker): fresh VGO and makeup H2 in; the eight products, purge, acid gas and sour water out. With a separate loop, `res.streams` also holds the loop 2 streams (`hps2_vapor`, `hps2_liquid`, `hps2_water`, `acid_gas2`, `purge2`, `recycle2`, `makeup2`), and `makeup`, `purge`, `acid_gas` and `hps_water` become the totals of both loops. `stage2_in` and `stage2_out` are R3's inlet and outlet.
+
+(refinery-two-stage-hydrocracker-decisions)=
+### Layouts and decisions
+
+Both layouts exist in difflow: series flow is `Hydrocracker`, two-stage is `TwoStageHydrocracker`. The other choices are settings of the two-stage unit, not separate units. These are the decisions a user has to make, with what the defaults assume:
+
+| Decision | Setting | Default, and why | When to change it |
+|---|---|---|---|
+| Series flow or two-stage | the class | -- | Series flow is cheaper (one cracking reactor, one loop) and suits partial conversion. Two-stage suits full conversion of a heavy or high-nitrogen feed, or a unit whose stage 2 is meant to make middle distillate in a clean environment. |
+| One gas loop or two | `gas_loop` | `"shared"`: one separator, amine, compressor and makeup for both stages, the common and cheaper design | `"separate"` when stage 2 is to run at its own H2 partial pressure (`P_stage2`), its own treat-gas rate (`stage2_h2_oil`), or must not see any of stage 1's H2S that the amine leaves (`h2s_removal < 1`). |
+| How much UCO to recycle | `uco_recycle` | 0.97 of the fractionator bottoms: near-full conversion (two-stage units run recycle-to-extinction, C20), with a small bleed to purge heavy polyaromatics. No open source gives a bleed figure. | Lower for partial conversion or a dirty UCO. It must be above 0: the UCO is stage 2's only feed. |
+| Stage 2's advantage over stage 1 | `stage2_kinetics` (`activity`, or `K_nh3` on both stages) | `stage2_catalyst()`: stage 1's catalyst with `activity = 3`. The cracking constants were calibrated on a once-through unit whose beds work in the pretreat's NH3, so stage 1 keeps them as they are (`K_nh3 = 0`, the NH3 penalty sits inside `k_max`). NH3-free stage 2 gets three times the activity, about 25 K at E = 130 kJ/mol, inside the 19--31 K gap between the stages of the one pilot found (C18). Patent and model-compound work put the full NH3 penalty higher, 56--125 K (C21, C22). **Illustrative**: no readable source gives a hydrocracking NH3 constant. | Fit it to the unit. Making the NH3 term explicit instead (`K_nh3` on stage 1 with `k_max` raised to match) was tried as the default and rejected: quench gas dilutes the NH3 down the beds, the lower beds lose their inhibition and run hot, and stage 1's quench takes most of the treat gas. |
+| Stage 2 temperature | `T_stage2` | 360 °C, 20 K below stage 1's 380 °C. Free of NH3 and H2S, stage 2 is run cooler (C13, C15). The one pilot with both temperatures ran 19--31 K cooler (C18), and the patent ranges overlap (C19). | Raise it for more conversion per pass. Each bed inlet is held at it and the quench is solved. |
+| Stage 2 catalyst | `lhsv_stage2`, `stage2_beds` | LHSV 4.0 h⁻¹ on **fresh** feed, which is about 2 on stage 2's own feed (half the fresh rate at the default recycle) and inside the preferred 0.2--3 h⁻¹ of C19. Five beds, smaller first (8/14/20/26/32 %). The amount is set so stage 2 converts about two-thirds per pass (50--80 % published, C20), and per-pass conversion is **steep** in it: about 40 % less stage 2 activity times catalyst leaves only about 20 % per pass and the recycle grows past the fresh feed. | More catalyst for more conversion per pass. Keep the first bed small: three beds of 30/35/35 % ran away on the first pass of the solve. |
+| Treat gas | `h2_oil`, `stage2_gas` (shared) or `stage2_h2_oil`, `P_stage2` (separate) | Shared loop: 3000 Nm³/m³ of fresh feed, about 1500 per stage (C13: 500--1700 per reactor), 0.1 of it to R3's first bed. At 2000 Nm³/m³ the quench of both cracking reactors took more than all the treat gas. Separate loops: `stage2_h2_oil` 800 Nm³/m³ and stage 1's pressure. | Set from the unit's gas balance. Watch `crack.gas_left`, the pretreat's share: it must stay well above zero. |
+| Stage 2 catalyst type | `stage2_kinetics` | `stage2_catalyst()`, stage 1's constants with `activity = 3` | A different catalyst (e.g. noble-metal or more selective), or its own `activity` for deactivation. |
+
+All settings, with units:
+
+| Spec | Default | |
+|---|---|---|
+| every `HydrocrackerParams` field | as in [the series-flow table](#refinery-hydrocracker-specs) | stage 1 and the shared equipment; `quench_crack` must be `None`, and with a separate loop `h2_oil` is stage 1's treat gas only |
+| `h2_oil` | 3000 Nm³/m³ | shared loop: treat gas for both stages; separate loops: stage 1 only |
+| `uco_recycle` | 0.97 | in (0, 1] |
+| `gas_loop` | `"shared"` | or `"separate"` |
+| `T_stage2` | 633.15 K (360 °C) | inlet of every stage 2 bed |
+| `stage2_beds` | (0.08, 0.14, 0.20, 0.26, 0.32) | catalyst split |
+| `lhsv_stage2` | 4.0 h⁻¹ | on fresh feed |
+| `stage2_gas` | 0.1 | shared loop: treat-gas share to R3's first bed |
+| `stage2_h2_oil` | 800 Nm³/m³ | separate loop: loop 2 treat gas per fresh feed, quench included |
+| `P_stage2` | `None` (= `P`) | separate loop only, Pa |
+| `stage2_kinetics` | `stage2_catalyst()` (`activity` 3) | stage 2; `STAGE2_ACTIVITY` |
+
+Changing a setting that fixes the unit's shape (`gas_loop`, the bed counts, the cracking scheme, whether `P_stage2` is set) needs a new unit, and `solve(params=...)` refuses it. Every other number can be changed per solve and differentiated.
+
+**Solve.** The quench shares of both stages are unknowns of the recycle-gas tear (one Newton over both loops when they are separate). The UCO tear is the series-flow unit's, Anderson substitution with a GMRES adjoint; its loop now runs fractionator, stage 2, separator, fractionator, and it starts from half the fresh feed's UCO cuts so stage 2 has a liquid feed on the first pass. Everything is differentiable in reverse mode, as for `Hydrocracker`.
+
+**Outputs** are `Hydrocracker`'s (overall and per-pass conversion are those of the whole unit; `crack.*` is stage 1) plus `stage1.conversion` and `stage2.conversion` (370 °C+ converted across each stage), `wabt.stage2`, `stage2.dT_total` and per-bed temperatures and quench, `catalyst.stage2`, `stage2.N_wppm_in` (organic N in the UCO), the NH3 and H2S partial pressures at each stage's first bed (`crack.pNH3_in`, `stage2.pNH3_in`, `crack.pH2S_in`, `stage2.pH2S_in`), `stage2.pH2_in`, and with a separate loop `recycle2.rate`, `recycle2.h2_purity`, `h2.makeup_stage2` and `compressor2.power`. Units are in `TWO_STAGE_OUTPUT_UNITS`.
+
+**Simplifications** beyond those of `Hydrocracker`: cracked-product properties (the Watson K shift `dKw` behind their SG and volume) are reported with stage 1's constants, because the `"cracked"` attribute does not record which stage made a molecule (elements are carried exactly either way); and a `target` shifts stage 1's cracking inlet temperature only.
+
+**Stage 2 is steep in temperature.** With everything else at the defaults (shared loop), stage 2 inlets of 355, 360 and 365 °C give 13.0, 66.7 and 96.4 % per pass, a UCO recycle of 2.05, 0.50 and 0.36 times the fresh feed, and 48.4, 46.6 and 42.3 wt% diesel. A 5 K change is only about 22 % more rate constant at E = 130 kJ/mol. Two feedbacks amplify it, and `tests/reference/two_stage_stage2_sensitivity_check.py` separates them:
+
+| stage 2 per-pass conversion | 355 °C | 360 °C | 365 °C |
+|---|---|---|---|
+| one pass, feed fixed, isothermal beds (the catalyst alone) | 42 % | 49 % | 56 % |
+| one pass, feed fixed, adiabatic beds (+ bed heat) | 56 % | 67 % | 79 % |
+| recycle loop closed, isothermal beds (+ throughput) | 13 % | 21 % | 37 % |
+| recycle loop closed, adiabatic beds (both) | 19 % | 67 % | 96 % |
+| full model | 13 % | 67 % | 96 % |
+
+- **Recycle throughput (the larger one).** Stage 2's catalyst is fixed by `lhsv_stage2` on the fresh feed, but its feed is the recycle. Less conversion means more recycle on the same catalyst and so less conversion again: at 360 °C, the 355 °C case's 4.2-fold recycle rate drops one pass from 67 % to 15 %.
+- **Bed heat.** Less cracking releases less heat, so the adiabatic beds (8--23 K rises at the default) run cooler; within one pass this nearly doubles the temperature response.
+- **Not composition.** The 355 and 365 °C recycle oils, fed at the default rate, convert 68 and 67 %.
+
+The closed loop is `Hr = r_eff (H1 + (1 - x) Hr)` on the per-pass curve, with the effective recycle fraction (0.936) taken from the 360 °C solve, so that row matches by construction; at 355 °C the full model's effective fraction rises to 0.957, which probably accounts for most of the remaining 19 vs 13 %. Both feedbacks are real in recycle-to-extinction units, which is why they are run on conversion control; their size here comes from the illustrative constants. In this model, compare cases at fixed stage 2 conversion rather than fixed `T_stage2` where the comparison matters (there is no stage 2 `target` yet), and expect a re-solve far from the default to take more recycle passes (the 365 °C case took 13 minutes).
+
+Example: `examples/84_refinery_two_stage_hydrocracker.ipynb` (both gas-loop layouts on one VGO, a stage 2 temperature sensitivity, and how to take the gradient).
+
+(refinery-two-stage-hydrocracker-checks)=
+### Checks
+
+`tests/refinery/test_hydrocracking_two_stage.py` checks every input-validation path and one pass round the gas loop of each layout (finite, right shape). The whole-unit solve compiles for minutes, so it is checked by hand with `tests/reference/two_stage_hydrocracker_check.py`: series flow, two-stage shared and two-stage separate on one straight-run VGO at the same recycle fraction, then a reverse-mode gradient against a central difference.
+
+Results, on the straight-run VGO of that script (370--560 °C, 50 kg/s), defaults:
+
+| | shared loop | separate loops (1500 + 1500 Nm³/m³) |
+|---|---|---|
+| converged; solve time (4-core CPU, includes compile) | yes; 590 s | yes; 564 s |
+| UCO tear: relative residual, Anderson steps | 2.1e-10, 15 | 1.6e-10, 14 |
+| gas tear residual | 2.1e-13 | 5.4e-12 |
+| worst of mass, C, H, S, N closure | 3.6e-12 | 9.6e-12 |
+| conversion: stage 1 / stage 2 per pass / overall | 64.5 / 66.7 / 98.5 % | 65.8 / 75.9 / 98.7 % |
+| NH3, H2S at stage 1's inlet | 0.31 bar, 1.84 bar | 0.78 bar, 4.70 bar |
+| NH3, H2S at stage 2's inlet | 0, 670 Pa | 0, 0.005 Pa |
+| organic N into stage 2 | 0.012 wppm | 0.004 wppm |
+| WABT stage 1 / stage 2 | 663.9 / 646.0 K | 667.6 / 641.2 K |
+| UCO recycle / fresh feed | 0.50 | 0.43 |
+| chemical H2 | 2028 scf/bbl | 2046 scf/bbl |
+| off-gas, LPG, LN, HN, kerosene, diesel, bleed (wt%) | 1.1, 3.4, 4.7, 11.9, 31.1, 46.6, 1.5 | 1.2, 3.4, 4.8, 12.2, 31.7, 46.0, 1.3 |
+
+The structural checks hold. Stage 2 sees no NH3 and, with a separate loop, no H2S (the shared loop recycles the 1 % of H2S the amine leaves). The organic N into stage 2 is the pretreat's leftover, further hydrotreated. With separate loops, stage 1 is the series once-through unit to every digit printed. The [Validation](#refinery-hydrocracker-validation) section compares these numbers with published ones.
+
+The gradient check in the script, run on these defaults with the shared loop (2026-12-14, 4-core cloud CPU): d(diesel yield)/d(`T_stage2`) is −1.5184e−2 /K by reverse mode through both tears (the UCO tear's GMRES adjoint and the gas tear's implicit gradient) and −1.5027e−2 /K by a central difference over ±0.5 K. That 1 % gap is the central difference's truncation error: the diesel yield curves sharply in `T_stage2` (the slope changes by about 25 % over ±2 K). Central differences at h = 2, 1, 0.5, 0.25 and 0.125 K give −1.1503e−2, −1.4558e−2, −1.5027e−2, −1.5145e−2 and −1.5175e−2, the gap falling fourfold per halving, and Richardson extrapolation from h = 1 down gives −1.51838e−2, −1.51847e−2 and −1.51845e−2, which matches reverse mode to about 3e−5 relative. Use a step of 0.25 K or less, or extrapolate, when checking this unit by finite differences. The forward solve took 467 s; the gradient and the two difference solves together took 1447 s, peaking near 12.5 GB while the adjoint compiled.
+
+(refinery-two-stage-hydrocracker-not-done)=
+### What is not done
+
+- **No planning block**: `hcu_block` wraps the series-flow unit only.
+- **No dynamic model**: the dynamic hydrocracker is series flow.
+- **No example notebook** comparing the two layouts yet.
+- Every cracking constant is illustrative, as for `Hydrocracker`; the comparison between layouts shows the model's structure, not a plant's.
 
 (refinery-residue)=
 ## Residue desulfurization and fuel oil
@@ -4078,20 +4256,20 @@ dyn.excursion(sim, a)          # hottest cell, alarm crossing, whether the integ
 
 | | result |
 |---|---|
-| hydrocracker rest state, 5 cells per bed, 3 RK4 steps per cell (20221 states), from the steady profile mapped onto the cells, 2 h | conversion 0.6898002 against 0.6898008 (-5.6e-7); WABT -2.0e-5 K (pretreat), -1.7e-5 K (cracking); bed outlets within 8.1e-5 K; quench 2.3e-6, recycle 1.3e-7, makeup 4.8e-7 relative; organic N to the cracker 0.012961 against 0.012923 wppm; largest scaled rate at the end 6e-7 |
-| the same, one RK4 step per cell | conversion -1.3e-4; WABT -0.057 K (pretreat); bed outlets within 0.11 K; N slip 0.023 against 0.013 wppm |
-| 50 % UCO recycle (one RK4 step per cell), 4 h (1225 steps) | conversion 0.51055 against 0.51265 (-2.1e-3); UCO recycle rate 2.4e-5; makeup 1.3e-5 relative |
-| operator move: +5 K on `T_crack` at 5 K/h, 2 h | completed, 556 steps (5.3 min); hottest cell 410.2 to 426.8 C; conversion 0.690 to 0.797; quench valves open from 0.16-0.17 to 0.16-0.22 of the treat gas; N slip at most 0.084 wppm |
-| the same move at 10 K/h | completed, 547 steps; hottest cell peaks at 429.3 C; conversion 0.809 at 2 h; N slip at most 0.20 wppm (with one RK4 step per cell: not completed) |
-| recycle compressor to 50 % over 60 s, `T_crack` cut 10 K at 30 K/h, 1 h | completed, 301 steps (6.1 min); recycle 2870 to 1640-1870 mol/s; organic N to the cracker peaks at 3.24 wppm (from 0.013) and recovers to 0.007; hottest cell at most +3.7 K; conversion settles toward 0.559 at the lower setpoint |
+| hydrocracker rest state, 5 cells per bed, 3 RK4 steps per cell (20221 states), from the steady profile mapped onto the cells, 2 h | conversion 0.6576200 against 0.6576206 (-5.3e-7); WABT -1.8e-5 K (pretreat), -1.6e-5 K (cracking); bed outlets within 7.2e-5 K; quench 2.2e-6, recycle 1.1e-7, makeup 4.6e-7 relative; organic N to the cracker 0.011830 against 0.011794 wppm; largest scaled rate at the end 2.1e-6 |
+| the same, one RK4 step per cell | conversion -7.9e-5; WABT -0.097 K (pretreat); bed outlets within 0.19 K; N slip 0.021 against 0.012 wppm |
+| 50 % UCO recycle (one RK4 step per cell), 4 h (1312 steps) | conversion 0.47639 against 0.47874 (-2.4e-3); WABT -0.23 K (pretreat); UCO recycle rate 6.6e-4, makeup 2.1e-4 relative |
+| operator move: +5 K on `T_crack` at 5 K/h, 2 h | completed, 521 steps; hottest cell 409.2 to 423.0 C; conversion 0.658 to 0.762; quench valves open from 0.15-0.16 to 0.16-0.20 of the treat gas; N slip at most 0.041 wppm |
+| the same move at 10 K/h | completed, 511 steps; hottest cell peaks at 424.2 C; conversion 0.773 at 2 h; N slip at most 0.060 wppm |
+| recycle compressor to 50 % over 60 s, `T_crack` cut 10 K at 30 K/h, 1 h | completed, 281 steps; recycle falls to 1700-1880 mol/s; organic N to the cracker peaks at 0.81 wppm (from 0.012) and recovers to 0.006; hottest cell at most +2.8 K; conversion settles toward 0.534 at the lower setpoint |
 | recycle compressor trip, with the interlock sequence modelled here: rundown 60 s, feed cut to 5 % over 2 min, heater and interstage setpoints -60 K over 10 min | **not completed**: the explicit integrator stalls within five minutes of the trip (3000 steps). With no recycle the beds lose their hydrogen and the heavy cuts' HDS collapses (the sulfide slip rises a hundredfold), and the cracking beds heat while the quench header holds only makeup. A real unit also depressures, which fixed pressures cannot represent |
-| margin to runaway: `T_crack` ramped up 40 K at 15 K/h | stopped at its 3000-step cap with the first cracking inlet at 386.0 C (+6.0 K): hottest cell 430.0 C, bed rises 30-44 K and growing faster than the inlet (bed 1: 30 K at +1 K, 44 K at +6 K), quench valves at 38-46 % of their stops. The alarm (460 C) was not reached; the step count climbing with the rises is itself the sign of the approach |
-| trajectory gradient: d(conversion at 2 h)/d(size of a 5 K/h `T_crack` ramp) | 2.2835519e-2 per K by reverse mode (68 min with its compile); central differences 2.2835677e-2 (h = 0.5 K) and 2.2836074e-2 (h = 0.25 K), the same at rtol 1e-6 and 1e-8; Richardson extrapolation 2.2836206e-2: 3.0e-5 |
+| margin to runaway: `T_crack` ramped up 40 K at 15 K/h | stopped at its 3000-step cap with the first cracking inlet at 386.0 C (+6.0 K): hottest cell 425.6 C, bed rises up to 40 K and growing faster than the inlet (bed 1: 27 K at rest, 40 K at +6 K), quench valves at 38-45 % of their stops. The alarm (460 C) was not reached; the step count climbing with the rises is itself the sign of the approach |
+| trajectory gradient: d(conversion at 2 h)/d(size of a 5 K/h `T_crack` ramp) | **not rerun** since the cracking kinetics' D(k) fix (the rows above are from December 2026): on a 15 GB Linux container the compiled tangent does not fit, by reverse mode or by forward mode (`adjoint=diffrax.ForwardMode()`, also with XLA's low-optimisation flags), each killed at about 14 GB. Before the fix (conversion 0.690 at rest): 2.2835519e-2 per K by reverse mode (68 min with its compile); central differences 2.2835677e-2 (h = 0.5 K) and 2.2836074e-2 (h = 0.25 K), the same at rtol 1e-6 and 1e-8; Richardson extrapolation 2.2836206e-2: 3.0e-5. `dynamic_hydrocracker_checks.py --only scenarios --scenarios gradient` now takes it by forward mode |
 | reformer with `recycle_loop=True`, 5 cells, from every cell 20 K cold and the loop at 80 %, 3 h (443 steps) | reactor outlets within 1.8e-7 K; RON 92.501227 against 92.501226; recycle 1.5e-9, recycle purity 1.3e-9, net-gas H2 3.0e-9 relative |
 | reformer recycle compressor to 60 % for 10 min | C and H accumulation = in - out to 6.4e-9 at every saved state; RON dips from 92.50 to 89.50 and overshoots to 92.68; reactor outlets fall up to 11 K |
 | reformer: d(RON at 1 h)/d(depth of a compressor cut at 5 min), at 0.2 | -8.929573 by reverse mode (19 min with compile) against -8.929671 by a central difference (h = 0.02): 1.1e-5 |
 
-The rest-state errors are the cell discretisation of the steady beds (`N x n_sub` RK4 steps per bed against the steady unit's adaptive integration), not a modelling difference; the deep-HDN tail (13 ppb of organic N left of 1500 wppm) is the most sensitive. The start is the steady profile mapped onto the cells, not far from rest: three cells per bed with one RK4 step did not settle from it.
+The rest-state errors are the cell discretisation of the steady beds (`N x n_sub` RK4 steps per bed against the steady unit's adaptive integration), not a modelling difference; the deep-HDN tail (12 ppb of organic N left of 1500 wppm) is the most sensitive. The start is the steady profile mapped onto the cells, not far from rest: three cells per bed with one RK4 step did not settle from it.
 
 **Not completed: a full recycle-compressor trip.** Everything else here integrates with the explicit solver once posed as it is operated. The full trip does not, even with feed and heater interlocks, and its real sequence includes emergency depressuring, which needs the pressure dynamics this model does not have. An implicit integrator is a future option for it: diffrax's Kvaerno5 with a matrix-free GMRES stage solve does not trace through the right-hand side's nested optimistix solves (the quench-mixing temperature, the bed-inlet flash), so those would first have to move out of it.
 

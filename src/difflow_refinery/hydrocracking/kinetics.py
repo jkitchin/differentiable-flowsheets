@@ -36,7 +36,8 @@ Where the cracked molecules go -- the two schemes (``scheme=``):
   Verma & Ramachandran (1996). A cut's normalised boiling point is
   ``theta = (Tb - T_low)/(T_high - T_low)``; its reactivity is
   ``kappa = theta^(1/alpha)`` (``k = k_max theta^(1/alpha)``); the species-type
-  distribution ``D(k) = dN/dk = N0/(alpha k_max^(1/alpha)) k^(1/alpha - 1)``;
+  distribution ``D(k) = dN/dk = N alpha / k_max^alpha k^(alpha - 1)`` (so
+  species are uniform in ``theta``);
   and the yield distribution of species of reactivity ``k`` from cracking
   species of reactivity ``K`` is::
 
@@ -51,17 +52,17 @@ Where the cracked molecules go -- the two schemes (``scheme=``):
   only in cuts lighter than ``i`` (the integral stops at ``i``'s lower cut
   edge): a cracked molecule always leaves its parent's cut.
 
-  These forms are the model of Laxminarasimhan et al. (1996) AS RESTATED IN
-  THE LATER LITERATURE THAT USES IT, from recollection; the paper itself
-  could not be reached, so its equation numbers are not given and the forms
-  are marked unverified (web-search snippets of citing papers corroborate the
-  five parameters alpha, a0, a1, delta, k_max and the exp(-(0.5)^2/a1) term,
-  not the whole form). Note what the restated forms imply, which a reader
-  of the paper should check: with ``k = k_max theta^(1/alpha)`` and the
-  ``D(k)`` above, the number of species per unit ``theta`` goes as
-  ``theta^(1/alpha^2 - 1)`` -- uniform only at ``alpha = 1``. The code
-  follows the forms as stated (``species_density`` is computed from them, not
-  assumed uniform).
+  The original paper of Laxminarasimhan et al. (1996) could not be reached.
+  ``k(theta)`` and ``D(k)`` are as restated, with equation numbers, by
+  Ayafor (2018), Eqs. 2.4 and 2.5 -- a secondary source, checked by reading
+  it. An earlier version of this module used ``D(k) = N0/(alpha
+  k_max^(1/alpha)) k^(1/alpha - 1)`` (from recollection), which made the
+  species density per unit ``theta`` go as ``theta^(1/alpha^2 - 1)``;
+  Ayafor's form gives a uniform density, and the code now follows it. The
+  yield distribution matches Ayafor's Eq. 2.6 up to the width convention:
+  Ayafor writes ``exp(-(((k/K)^a0 - 0.5)/a1)^2) - exp(-(0.5/a1)^2)``, so
+  this module's ``a1`` is Ayafor's ``a1`` squared -- convert before using
+  his fitted constants.
 
 * ``"discrete"``: discrete lumps (e.g. VGO -> diesel -> kerosene -> naphtha
   -> gas), the scheme of Stangeland (1974) and of Mohanty, Saraf & Kunzru
@@ -122,6 +123,11 @@ References:
         confirmed by web search; the paper itself was not reached --
         equations as restated in later literature, numbering and the
         published parameter values UNVERIFIED and NOT used).
+    Ayafor, C., "Dynamic Modeling and Advanced Control of a Refinery
+        Hydrocracker Process", M.S. thesis, West Virginia University (2018),
+        Graduate Theses, Dissertations, and Problem Reports 7157,
+        https://researchrepository.wvu.edu/etd/7157 (read: Eqs. 2.4-2.9
+        restate the continuous-lumping forms; its fitted constants are not used).
     Stangeland, B.E., "A kinetic model for the prediction of hydrocracker
         yields", Ind. Eng. Chem. Process Des. Dev. 13(1), 71-76 (1974),
         doi:10.1021/i260049a013 (title and DOI by web search; issue and
@@ -230,7 +236,7 @@ class HCKineticParams(ParamsMixin):
     T_low: float = 111.66
     T_high: float = 873.15
     alpha: float = 0.55
-    a0: float = 1.0
+    a0: float = 2.0
     a1: float = 0.2
     delta: float = 0.02
     K_N: float = 1.0
@@ -328,12 +334,15 @@ def yield_distribution(u: Array, a0, a1, delta) -> Array:
 
 
 def species_density(theta: Array, alpha) -> Array:
-    """``dN/dtheta`` (up to ``N0``) implied by ``k = k_max theta^(1/alpha)`` and the stated ``D(k)``.
+    """``dN/dtheta`` (up to ``N``) implied by ``k = k_max theta^(1/alpha)`` and ``D(k)``.
 
-    ``D(k) dk/dtheta = theta^((1/alpha)(1/alpha - 1)) theta^(1/alpha - 1) / alpha^2
-    = theta^(1/alpha^2 - 1) / alpha^2``.
+    With ``D(k) = N alpha / k_max^alpha k^(alpha - 1)`` (Ayafor 2018, Eq. 2.5)
+    and ``dk/dtheta = (k_max / alpha) theta^(1/alpha - 1)``,
+    ``D(k) dk/dtheta = N``: species are uniform in ``theta`` for every
+    ``alpha``. ``alpha`` is kept in the signature: it enters the reactivity
+    law, not the density.
     """
-    return jnp.asarray(theta, dtype=float) ** (1.0 / alpha**2 - 1.0) / alpha**2
+    return jnp.ones_like(jnp.asarray(theta, dtype=float))
 
 
 def _gl(n: int):

@@ -350,6 +350,10 @@ class Hydrocracker:
 
     # ----- inputs --------------------------------------------------------------
 
+    #: Params fields that are not numbers of the solve (structure, nested params, options).
+    _THETA_SKIP = ("makeup", "pretreat_kinetics", "crack_kinetics", "kij", "reactor", "tear_tol", "uco_tol",
+                   "uco_max_steps")
+
     def theta(self, feed: Mapping, char=None, params: HydrocrackerParams | None = None) -> dict:
         """The differentiable inputs of a solve, as a pytree."""
         char = self.char if char is None else char
@@ -359,10 +363,8 @@ class Hydrocracker:
         lay = self.layout
         idx = jnp.asarray(cut_indices(char, self.cuts))
         pidx = idx - len(char.light_names)
-        skip = ("makeup", "pretreat_kinetics", "crack_kinetics", "kij", "reactor", "tear_tol", "uco_tol",
-                "uco_max_steps")
         num = {f.name: jnp.asarray(getattr(p, f.name), dtype=float) for f in dataclasses.fields(p)
-               if f.name not in skip and getattr(p, f.name) is not None}
+               if f.name not in self._THETA_SKIP and getattr(p, f.name) is not None}
         light = list(char.light_names)
         return {
             "oil": hcu_feed(char, feed, lay, self.aromatic_split),
@@ -476,7 +478,8 @@ class Hydrocracker:
                    Q=Q, prods=prods, uco_in=uco, s_crk=s_crk)
         return jnp.concatenate([rec.gas, T2[None], jnp.reshape(s_next, (1,))]), out
 
-    def _crack_beds(self, stream, gas, T_in, T_gas, P, W, comps, cst, adjoint=None) -> ReactorResult:
+    def _crack_beds(self, stream, gas, T_in, T_gas, P, W, comps, cst, adjoint=None, kinetics=None,
+                    reactor=None) -> ReactorResult:
         """Cracking beds with every inlet held at ``T_in``, the quench into each later bed explicit.
 
         The first bed takes the pretreat effluent (and the UCO) with no gas of
@@ -486,12 +489,13 @@ class Hydrocracker:
         :class:`~difflow_refinery.hydroprocessing.reactor.TrickleBedReactor`'s
         ``quench=None`` mode (same functions, same linearised K-values). Here
         the total is a tear unknown of the gas loop instead of a Newton solve
-        of its own, so a pass runs each bed once.
+        of its own, so a pass runs each bed once. ``kinetics`` and ``reactor`` default to
+        the cracking reactor's (a second cracking stage passes its own).
         """
         lay = self.layout
-        kin = self.kinetics
-        opts = self.crack_reactor.options if adjoint is None else dataclasses.replace(
-            self.crack_reactor.options, adjoint=adjoint)
+        kin = self.kinetics if kinetics is None else kinetics
+        reactor = self.crack_reactor if reactor is None else reactor
+        opts = reactor.options if adjoint is None else dataclasses.replace(reactor.options, adjoint=adjoint)
         Ws = jnp.stack([jnp.asarray(w, dtype=float) for w in W])
         last = jnp.arange(len(W)) == len(W) - 1
         T_in = jnp.asarray(T_in, dtype=float)
@@ -547,6 +551,10 @@ class Hydrocracker:
         out["tear"] = sol
         return out
 
+    def _uco_z0(self, th, n_uco: int) -> Array:
+        """Starting UCO recycle of the UCO tear (none: the first pass is once-through)."""
+        return jnp.zeros(n_uco)
+
     def _solve_loops(self, th, comps, cst, T_shift):
         """Both tears: the gas loop alone (once-through), or the UCO recycle around it."""
         lay = self.layout
@@ -572,7 +580,7 @@ class Hydrocracker:
             new = self._uco_vector(o["prods"]["uco"].scale(th["num"]["uco_recycle"]))
             return jnp.concatenate([new, o["tear"].value])
 
-        z0 = jnp.concatenate([jnp.zeros(n_uco), x_def])
+        z0 = jnp.concatenate([self._uco_z0(th, n_uco), x_def])
         # the gas entries are the inner Newton's converged answers: their scale is
         # loose (the inner tolerance, not the outer one, decides their accuracy)
         scale = jnp.concatenate([uscale, 1e3 * gscale])
@@ -604,6 +612,9 @@ class Hydrocracker:
             out = self._solve_loops(th, comps, cst, shift)
         outputs, streams, grid, balances, conv = self._outputs(th, comps, cst, out, full=True)
         outputs["T_shift"] = shift
+        return self._result(out, outputs, streams, grid, balances, conv)
+
+    def _result(self, out, outputs, streams, grid, balances, conv):
         return HydrocrackerResult(outputs=outputs, streams=streams, pretreat=out["rx1"], crack=out["rx2"],
                                   product_grid=grid, balances=balances, converged=conv,
                                   product_names=tuple(self._product_lights()) + tuple(self.cuts))
@@ -663,7 +674,8 @@ class Hydrocracker:
         uco_bleed = prods["uco"].scale(1.0 - rho)
         uco_rec_out = prods["uco"].scale(rho)
         prods["uco_bleed"] = uco_bleed
-        mw_cut, sg_cut, qual = self._cut_properties(th, cst, rx2.outlet)
+        # per-cut properties of the products, from the cracking effluent (a second stage adds its own)
+        mw_cut, sg_cut, qual = self._cut_properties(th, cst, o.get("props_stream", rx2.outlet))
         lights = self._product_lights()
         lv = lambda i: jnp.asarray([LIGHT_ENDS[nm][i] for nm in lights], dtype=float).reshape(-1)
         l_sg = jnp.asarray([LIGHT_END_SG[nm] for nm in lights], dtype=float).reshape(-1)

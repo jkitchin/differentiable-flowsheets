@@ -4,6 +4,16 @@ Run from the repository root::
 
     python tests/reference/dynamic_hydrocracker_checks.py [--quick] [--out results.json]
 
+On a 15 GB machine run the parts as separate processes (one compiled model each):
+``--only rest --cells 5x3 --no-uco``, ``--only rest --cells 5x1 --no-uco``,
+``--only rest --cells ''`` (the UCO recycle), ``--only upsets``, ``--only scenarios --scenarios X`` for each X of
+``SCENARIOS`` (memory grows from one scenario to the next),
+``--only runaway``, ``--only ref``.
+On Linux, compiled JAX code is memory-mapped and the scenarios pass the default
+``vm.max_map_count`` (65530): the compile then fails with "LLVM ERROR: Unable to
+allocate section memory" although RAM is free. Raise it first
+(``sysctl -w vm.max_map_count=1048576``).
+
 About an hour and a half on a laptop CPU (``--quick``: no 5 x 2 cell case
 and no off-design rest state, about an hour). Prints, and writes as JSON,
 the numbers the "Dynamic operation" section of
@@ -135,10 +145,16 @@ def compare(dyn, y, args=None) -> dict:
     }
 
 
-def steady_limit(out, quick):
+def steady_limit(out, quick, cells=None, uco=True):
+    """Rest states; ``cells`` as ``[(n_cells, n_sub), ...]``. Each configuration compiles its
+    own model, and two of them do not fit in 15 GB together: ``--only rest --cells 5x1`` runs one."""
     unit, feed, res = test_vgo()
     out["hcu"] = {"cells": {}}
-    for nc, ns in ((3, 1), (5, 1)) if quick else ((3, 1), (5, 1), (5, 2)):
+    # the rows the docs quote: the default 5 x 3, and one RK4 step per cell (3 x 1 does not
+    # settle from the mapped steady profile, so it is not run)
+    if cells is None:
+        cells = ((5, 3),) if quick else ((5, 3), (5, 1))
+    for nc, ns in cells:
         t0 = time.time()
         dyn = DynamicHydrocracker.from_steady(unit, feed, res, n_cells=nc, n_sub=ns)
         sim = dyn.simulate(2 * 3600.0, n_save=2)
@@ -146,10 +162,10 @@ def steady_limit(out, quick):
         row.update(steps=int(sim.info.n_steps), seconds=time.time() - t0, n_states=int(dyn.y0.size))
         out["hcu"]["cells"][f"{nc}x{ns}"] = row
         print(f"HCU cells {nc} x RK4 {ns}: {row}", flush=True)
-    if True:
+    if uco:
         t0 = time.time()
         ur, fr, rr = test_vgo(uco_recycle=0.5)
-        dyn = DynamicHydrocracker.from_steady(ur, fr, rr, n_cells=5)
+        dyn = DynamicHydrocracker.from_steady(ur, fr, rr, n_cells=5, n_sub=1)  # as the docs' row
         sim = dyn.simulate(4 * 3600.0, n_save=2)
         row = compare(dyn, sim.y_final)
         row.update(steps=int(sim.info.n_steps), seconds=time.time() - t0)
@@ -300,7 +316,10 @@ def gradient_only(unit, feed, res, out):
     print("HCU gradient", out["hcu"]["gradient"], flush=True)
 
 
-def operating_scenarios(out):
+SCENARIOS = ("ramps", "compressor", "trip", "margin", "gradient")
+
+
+def operating_scenarios(out, which=None):
     """The hydrocracker's large transients posed as a unit is operated (5 cells, 3 RK4 steps per cell).
 
     * Setpoint moves as operator ramps (``DynamicHydrocracker.move``): +5 K on
@@ -313,8 +332,12 @@ def operating_scenarios(out):
     * The margin to runaway: ``T_crack`` ramped up 40 K at 15 K/h, the hottest
       cell, each bed's rise and the quench valves' opening against their stops.
     * A gradient on a smooth scenario: d(conversion at 2 h)/d(size of a 5 K/h
-      ramp of ``T_crack``), reverse mode against central differences at two
-      tolerances.
+      ramp of ``T_crack``), forward mode (``diffrax.ForwardMode``; the
+      reverse-mode adjoint of the 2 h solve does not fit in 15 GB) against
+      central differences at two tolerances.
+
+    ``which``: a subset of ``SCENARIOS`` (default all). Memory grows from one
+    scenario to the next, so on a 15 GB machine run them one per process.
     """
     from difflow_refinery.dynamic.signals import ramp_for_rate
     unit, feed, res = test_vgo()
@@ -340,47 +363,56 @@ def operating_scenarios(out):
         print("HCU", name, row, flush=True)
         return s, tr
 
+    which = set(SCENARIOS if which is None else which)
     keys = ["T_max", "conversion.per_pass", "pretreat.N_wppm", "crack.quench", "recycle.rate"]
-    for rate in (5.0, 10.0):
+    for rate in ((5.0, 10.0) if "ramps" in which else ()):
         st, rp = dyn.move("T_crack", 5.0, max_rate_K_per_h=rate)
         run(f"ramp_+5K_at_{rate:.0f}K_per_h", dyn.args(steps=st, ramp=rp), 2 * 3600.0, keys)
-    run("compressor_to_50pct_with_setpoint_cut",
-        dyn.args(steps={"compressor": [(300.0, -0.5)], "T_crack": [(300.0, -10.0)]},
-                 ramp=R(compressor=60.0, T_crack=ramp_for_rate(10.0, 30.0 / 3600))), 3600.0, keys)
-    run("compressor_trip_with_interlocks",
-        dyn.args(steps={"compressor": [(300.0, -1.0)], "feed_rate": [(300.0, -0.95)], "T_crack": [(300.0, -60.0)],
-                        "T_pretreat": [(300.0, -60.0)]},
-                 ramp=R(compressor=60.0, feed_rate=120.0, T_crack=600.0, T_pretreat=600.0)), 3600.0, keys)
-    r40 = ramp_for_rate(40.0, 15.0 / 3600)
-    _, tr = run("runaway_margin_+40K_at_15K_per_h", dyn.args(steps={"T_crack": [(300.0, 40.0)]}, ramp=R(T_crack=r40)),
-                300.0 + r40 + 1800.0, ["T_max", "conversion.per_pass", "crack.quench", "crack.T_in", "crack.T_out"],
-                n_save=41)
-    T, Tin1 = np.asarray(tr["T_max"]), np.asarray(tr["crack.T_in"])[:, 0]
-    hot = np.nonzero(T > dyn.holdups.T_alarm)[0]
-    sat = np.asarray(tr["crack.quench"]) / np.asarray(dyn.crack.q_max)
-    o["scenarios"]["runaway_margin"] = {
-        "T_alarm_K": dyn.holdups.T_alarm, "alarm_at_inlet_K": float(Tin1[hot[0]]) if hot.size else None,
-        "first_valve_at_90pct_at_inlet_K": float(Tin1[np.nonzero(sat.max(axis=1) > 0.9)[0][0]])
-        if (sat.max(axis=1) > 0.9).any() else None,
-        "max_bed_rise_K": float(np.max(np.asarray(tr["crack.T_out"]) - np.asarray(tr["crack.T_in"]))),
-        "inlet_K": Tin1.tolist(), "T_max_K": T.tolist()}
-    print("HCU runaway margin", o["scenarios"]["runaway_margin"], flush=True)
+    if "compressor" in which:
+        run("compressor_to_50pct_with_setpoint_cut",
+            dyn.args(steps={"compressor": [(300.0, -0.5)], "T_crack": [(300.0, -10.0)]},
+                     ramp=R(compressor=60.0, T_crack=ramp_for_rate(10.0, 30.0 / 3600))), 3600.0, keys)
+    if "trip" in which:
+        run("compressor_trip_with_interlocks",
+            dyn.args(steps={"compressor": [(300.0, -1.0)], "feed_rate": [(300.0, -0.95)], "T_crack": [(300.0, -60.0)],
+                            "T_pretreat": [(300.0, -60.0)]},
+                     ramp=R(compressor=60.0, feed_rate=120.0, T_crack=600.0, T_pretreat=600.0)), 3600.0, keys)
+    if "margin" in which:
+        r40 = ramp_for_rate(40.0, 15.0 / 3600)
+        _, tr = run("runaway_margin_+40K_at_15K_per_h", dyn.args(steps={"T_crack": [(300.0, 40.0)]}, ramp=R(T_crack=r40)),
+                    300.0 + r40 + 1800.0, ["T_max", "conversion.per_pass", "crack.quench", "crack.T_in", "crack.T_out"],
+                    n_save=41)
+        T, Tin1 = np.asarray(tr["T_max"]), np.asarray(tr["crack.T_in"])[:, 0]
+        hot = np.nonzero(T > dyn.holdups.T_alarm)[0]
+        sat = np.asarray(tr["crack.quench"]) / np.asarray(dyn.crack.q_max)
+        o["scenarios"]["runaway_margin"] = {
+            "T_alarm_K": dyn.holdups.T_alarm, "alarm_at_inlet_K": float(Tin1[hot[0]]) if hot.size else None,
+            "first_valve_at_90pct_at_inlet_K": float(Tin1[np.nonzero(sat.max(axis=1) > 0.9)[0][0]])
+            if (sat.max(axis=1) > 0.9).any() else None,
+            "max_bed_rise_K": float(np.max(np.asarray(tr["crack.T_out"]) - np.asarray(tr["crack.T_in"]))),
+            "inlet_K": Tin1.tolist(), "T_max_K": T.tolist()}
+        print("HCU runaway margin", o["scenarios"]["runaway_margin"], flush=True)
 
-    def conv(d, rtol=1e-6, atol=1e-8):
+    if "gradient" not in which:
+        return
+
+    def conv(d, rtol=1e-6, atol=1e-8, **kw):
         a = dyn.args(steps={"T_crack": [(300.0, d)]}, ramp=R(T_crack=ramp_for_rate(5.0, 5.0 / 3600)))
-        s = dyn.simulate(2 * 3600.0, args=a, y0=y, n_save=2, max_steps=MAX_STEPS, warn=False, rtol=rtol, atol=atol)
+        s = dyn.simulate(2 * 3600.0, args=a, y0=y, n_save=2, max_steps=MAX_STEPS, warn=False, rtol=rtol, atol=atol, **kw)
         return dyn.observe(s.trajectory.t[-1], s.y_final, a)["conversion.per_pass"]
 
+    import diffrax
     t0 = time.time()
-    g = float(jax.grad(conv)(jnp.asarray(5.0)))
+    _, g = jax.jvp(lambda d: conv(d, adjoint=diffrax.ForwardMode()), (jnp.asarray(5.0),), (jnp.asarray(1.0),))
+    g = float(g)
     tg = time.time() - t0
     cds = {}
     for h in (0.5, 0.25):
         for rt in (1e-6, 1e-8):
             cds[f"h={h},rtol={rt}"] = (float(conv(jnp.asarray(5.0 + h), rt, rt * 1e-2))
                                        - float(conv(jnp.asarray(5.0 - h), rt, rt * 1e-2))) / (2 * h)
-    o["scenarios"]["gradient_ramp"] = {"output": "conversion at 2 h per K of a 5 K/h T_crack ramp", "reverse": g,
-                                       "central_differences": cds, "seconds_reverse": tg}
+    o["scenarios"]["gradient_ramp"] = {"output": "conversion at 2 h per K of a 5 K/h T_crack ramp", "forward": g,
+                                       "central_differences": cds, "seconds_forward": tg}
     print("HCU ramp gradient", o["scenarios"]["gradient_ramp"], flush=True)
 
 
@@ -471,9 +503,15 @@ def main():
     ap.add_argument("--quick", action="store_true")
     ap.add_argument("--only", default="hcu,scenarios,ref")
     ap.add_argument("--out", default="dynamic_hydrocracker_checks.json")
+    ap.add_argument("--cells", default=None, help="with --only rest: e.g. 5x3,5x1 (none: '')")
+    ap.add_argument("--scenarios", default=None, help="with --only scenarios: a subset of " + ",".join(SCENARIOS))
+    ap.add_argument("--no-uco", action="store_true", help="with --only rest: skip the UCO-recycle rest state")
     a = ap.parse_args()
     parts = set(a.only.split(","))
     out = {}
+    if "rest" in parts:
+        cells = None if a.cells is None else [tuple(int(v) for v in c.split("x")) for c in a.cells.split(",") if c]
+        steady_limit(out, a.quick, cells, uco=not a.no_uco)
     if "grad" in parts:
         unit, feed, res = test_vgo()
         out["hcu"] = {}
@@ -486,7 +524,7 @@ def main():
             out["hcu"] = {}
         balances_gradient_timescales(unit, feed, res, out, a.quick)
     if "scenarios" in parts:
-        operating_scenarios(out)
+        operating_scenarios(out, None if a.scenarios is None else a.scenarios.split(","))
     if "runaway" in parts:
         out.setdefault("hcu", {})
         runaway(out)
