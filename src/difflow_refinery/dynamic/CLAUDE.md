@@ -87,6 +87,10 @@ Gates: `tests/reference/dynamic_hydrocracker_checks.py` (every upset capped at
   (`DynamicHydrocracker.move`, `signals.ramp_for_rate`), equipment losses with a
   rundown and a console answer, runaway as a margin probe. A full recycle trip
   still does not integrate (it needs depressuring, i.e. pressure dynamics).
+- Memory: one compiled `DynamicHydrocracker` is ~8 GB; two do not fit in 15 GB,
+  nor does the trajectory gradient (reverse or forward mode, killed at ~14 GB).
+  Run the gate parts one per process (the script's docstring); raise
+  `vm.max_map_count` first on Linux.
 - The UCO recycle is the fractionator `QuasiSteadyHoldup`'s `uco_recycle`
   outlet (state-only output): it breaks the loop. Neither steady tear is solved.
 - `DynamicReformerLoop`: recycle = `need / y_H2` of the inventory (the steady
