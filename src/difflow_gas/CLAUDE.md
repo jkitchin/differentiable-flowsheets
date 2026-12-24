@@ -17,3 +17,7 @@ the root CLAUDE.md, which keeps only what every session needs).
   model), `reconcile_network_multi` (pool periods sharing a parameter); all three
   fill in the layout's names and scales (see `difflow.reconciliation`)
 - Gotchas encoded in docs: solve with `clip_negative_flows=False` (signed flows), damp the tear map (alpha ~ 0.3), pose optimization pressure constraints in squared pressure
+- Transients (`transient.py`): `TransientGasNetwork` packs one time row as [node p (bar), cell rho, face m, other-arc q, supply s];
+  `horizon_residual` stacks rows. Face density = mean of neighbours, node side = cell rho * p ratio: this makes the steady
+  limit Weymouth exactly (any cell count), so do not "improve" it to upwind or EOS-at-node. `TransientGasPipe` is a two-node network.
+  Benchmarks live in `tests/reference/gas_transient_check.py`, not in the suite.

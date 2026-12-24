@@ -19,6 +19,9 @@ differentiable flowsheets*:
   come from the implicit function theorem
 - A mechanical flowsheet builder (:func:`build_network_flowsheet`)
 - Equation-oriented residual verification (:mod:`difflow_gas.verify`)
+- Transient pipes and networks with line pack
+  (:mod:`difflow_gas.transient`): one implicit residual over a horizon,
+  step-by-step simulation, and a method-of-lines dynamic unit
 
 Quick Start:
     >>> import difflow_gas as dg
@@ -179,8 +182,35 @@ from difflow_gas.reconcile import (
     reconciled_values,
 )
 
+# ---------------------------------------------------------------------
+# Transient pipes and networks
+# ---------------------------------------------------------------------
+
+from difflow_gas.transient import (
+    CallableEOS,
+    DynamicGasPipe,
+    IdealGasEOS,
+    PapayEOS,
+    PipeGeometry,
+    TransientGasNetwork,
+    TransientGasPipe,
+    TransientResult,
+)
+from difflow_gas.cases import GasCase, gaslib40
+
 __all__ = [
     "__version__",
+    # transient
+    "TransientGasPipe",
+    "TransientGasNetwork",
+    "TransientResult",
+    "DynamicGasPipe",
+    "PipeGeometry",
+    "IdealGasEOS",
+    "PapayEOS",
+    "CallableEOS",
+    "GasCase",
+    "gaslib40",
     # physics
     "weymouth_beta",
     "isothermal_pipe_beta",

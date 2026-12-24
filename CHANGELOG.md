@@ -8,6 +8,14 @@ All notable changes to difflow are recorded here. The format follows
 
 ### Added
 
+- **Transient gas pipes and networks (#554).** New `difflow_gas.transient`: `TransientGasPipe` and
+  `TransientGasNetwork` (staggered finite volumes, implicit Euler, line pack, reversible flow), as a residual over
+  a whole horizon (optionally cyclic, sparse, `solve_horizon`, `optimize_horizon`) and as a differentiable
+  step-by-step `simulate`; `DynamicGasPipe` for the ODE integrators; `IdealGasEOS`, `PapayEOS` or any
+  `rho(p, T)`. The steady limit is the Weymouth pipe to round-off. `gaslib40()` ships GasLib-40 with geometry.
+  Checked against a published step-change benchmark (`tests/reference/gas_transient_check.py`);
+  `examples/85_gas_transient_pipe.ipynb`.
+
 - **A slide deck on the debugger, `presentations/debugger/`** (Marp; `debugger.html` plays the recordings,
   `debugger.pdf` shows their last frames). Step by step, with animated recordings of real `difflow debug`
   sessions (starting, stepping, the tear table, breakpoints, a NaN post mortem, `set tear`, the JSON protocol),

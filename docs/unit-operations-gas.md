@@ -2,7 +2,7 @@
 
 ![difflow_gas](../images/plugins/difflow-gas-logo.svg)
 
-This document provides comprehensive documentation for the `difflow_gas` plugin, which models steady-state gas transmission networks as sequential-modular differentiable flowsheets.
+This document provides comprehensive documentation for the `difflow_gas` plugin, which models gas transmission networks: steady state as sequential-modular differentiable flowsheets, and transients as an equation-oriented finite-volume model.
 
 ---
 
@@ -17,6 +17,7 @@ The `difflow_gas` plugin provides:
 - **Unit operations** for both computed and hand-built decompositions
 - **`GasNetworkFlowsheet`**: signed-flow Anderson tear solving plus a damped, jit- and grad-safe fixed-point solve (implicit function theorem gradients)
 - **A mechanical flowsheet builder** (`build_network_flowsheet`)
+- **Transient pipes and networks** with line pack, flow reversal and cyclic horizons (`difflow_gas.transient`)
 - **Equation-oriented residual verification** (`difflow_gas.verify`) usable across solution methods
 
 All operations are fully differentiable using JAX: gradients of any stream quantity with respect to compressor ratios, control valve drops, slack pressure, or pipe coefficients are exact, through the converged tear iteration.
@@ -273,7 +274,94 @@ differentiation.
 
 ---
 
+(gas-transient)=
+## Transient pipes and networks
+
+`difflow_gas.transient` adds time, and with it **line pack**: the gas stored in the pipes, which lets intake and delivery differ for hours. Example: `examples/85_gas_transient_pipe.ipynb`.
+
+```python
+import jax.numpy as jnp
+import difflow_gas as dg
+
+pipe = dg.TransientGasPipe(dg.PipeGeometry(length=50e3, diameter=0.6), dg.PapayEOS(), n_cells=6)
+x0 = pipe.steady(p_in=60e5, m_out=50.0)                      # Pa, kg/s
+res = pipe.run(x0, dt=3600.0, nt=3, p_in=60e5, m_out=jnp.array([50.0, 80.0, -10.0]))
+assert res.converged
+pack = pipe.line_pack(res.x)                                 # kg, one per step
+```
+
+### Model
+
+The isothermal Euler equations without the convective term and without elevation:
+
+$$
+A\,\partial_t\rho + \partial_x m = 0, \qquad
+\frac{1}{A}\,\partial_t m + \partial_x p + \frac{f\,m|m|}{2DA^2\rho} = 0
+$$
+
+on a staggered grid: `nc` cells carry density, `nc + 1` faces carry signed mass flow, the end faces see the node pressures across half a cell. Staggering density and flux is the layout of Gyrya and Zlotnik [[1](#gas-transient-refs)]; they step explicitly, here each step is implicit Euler, so an hourly step is allowed. The three choices that matter:
+
+- `|m|` is `sqrt(m^2 + eps^2)`, so a flow may reverse inside the horizon with finite first and second derivatives.
+- The face density is the mean of its two neighbours; at an end face the node's density is the cell's scaled by the pressure ratio. With a constant compressibility factor the friction terms then telescope, and the steady state **is** the Weymouth law `p1^2 - p2^2 = beta q|q|` for any number of cells (agreement with `GasPipe`: 2e-13 relative).
+- The equation of state is needed only as `p(rho)`.
+
+Neglecting convective acceleration costs a relative error of order `(v/c)^2`: 0.05 % at 8 m/s, about 3 % at 60 m/s.
+
+**Equation of state.** `IdealGasEOS(molar_mass, z)` (constant `z`; use the same `z` as `isothermal_pipe_beta` to match the steady units), `PapayEOS(molar_mass, T_pc, p_pc)`, or any function `rho(p, T)`, which is inverted by Newton's method. Papay's compressibility factor, `z = 1 - 3.52 p_r exp(-2.26 T_r) + 0.274 p_r^2 exp(-1.878 T_r)`, is the usual choice for natural gas up to 150 bar [[2](#gas-transient-refs), [3](#gas-transient-refs)]; being quadratic in pressure it inverts in closed form.
+
+**Friction** is a constant Darcy factor per pipe: `PipeGeometry(friction=...)`, or Nikuradse's fully rough value from `roughness`.
+
+### Networks
+
+`TransientGasNetwork(network, geometry, eos, n_cells)` takes the same `GasNetwork` as the steady solver plus a `PipeGeometry` per pipe. Pipes store gas; compressors, valves, control valves and resistors keep their steady relation at every instant. The nodes named in `supply_kg_s` are the boundary, and each needs either a pressure (`p_set`, bar) or a flow (`s_set`, kg/s, positive into the network), constant or as a profile. `gaslib40()` returns the GasLib-40 network [[4](#gas-transient-refs)] with its geometry.
+
+| call | what it does | differentiable |
+|---|---|---|
+| `steady_state(p_set, s_set, ratios, cv_drops_bar)` | steady row, by growing time steps from rest | yes |
+| `simulate(x0, dt, nt, ...)` | implicit Euler, step by step | yes, in every input |
+| `solve_horizon(dt, nt, ...)` | all steps at once, sparse Newton; **cyclic** if `x0` is not given | no (SciPy LU) |
+| `horizon_residual(X, dt, x0 or cyclic=True, ...)` | the residual, for your own NLP | yes |
+| `optimize_horizon(objective, dt, nt, bounds, ratios, ...)` | NLP over all states, boundary flows and compressor ratios (pounce) | - |
+
+In a cyclic horizon the last row precedes the first, so an optimizer cannot win by draining the pipes. Results carry `converged` and the largest residual per step; a demand the pipes cannot deliver has no solution and comes back with `converged=False`.
+
+`DynamicGasPipe` is the same pipe as a method-of-lines `DynamicUnit` for `difflow.dynamic` (inlet pressure and outlet demand as inputs). It is stiff: sound crosses a cell in seconds. Use `"diffrax:kvaerno5"`.
+
+### Verification
+
+Asserted in `tests/reference/gas_transient_check.py`:
+
+- **Step change**, Gyrya and Zlotnik [[1](#gas-transient-refs)], Sec. 5.2: outlet pressure within 0.045 MPa (of 6.5) and inlet flux within 14 kg/m²/s (of 1200) of values read off their Fig. 5, for both their ideal and their non-ideal gas. Their text cuts the flux to a tenth at 30 min; their figure plots a twentieth, which is what was matched.
+- **GasLib-40 stationary state** of the TRR 154 transient data [[5](#gas-transient-refs)]: 7e-7 bar when marched on their 5 km implicit grid. Integrated exactly, single pipes differ from the published pressures by up to 3 bar where the pressure is low: that is the grid error of the published state, and not a target to match.
+- **Time integration**: against `DynamicGasPipe` the implicit Euler error falls tenfold for ten times the steps.
+- **Mass**: line-pack change equals integrated inflow minus outflow to round-off.
+- **Sparsity**: GasLib-40 with 3 cells and 24 steps has 8424 unknowns and 29 424 Jacobian nonzeros, 0.05 % of dense.
+
+### How many cells and steps?
+
+GasLib-40, exits swinging ±10 % over a cyclic day, compressor ratios 1.2, compared at whole hours with 12 cells and 192 steps:
+
+| cells per pipe | steps per day | unknowns | max pressure error (bar) | line-pack swing error |
+|---:|---:|---:|---:|---:|
+| 3 | 24 | 8 424 | 0.39 | -4.4 % |
+| 6 | 24 | 14 040 | 0.39 | -4.4 % |
+| 3 | 48 | 16 848 | 0.18 | -2.1 % |
+| 6 | 48 | 28 080 | 0.17 | -2.1 % |
+
+For daily swings the error is all in the time step; add steps, not cells. Fast events (a valve closing) need cells of about a kilometre and steps of seconds.
+
+(gas-transient-refs)=
+### References
+
+1. V. Gyrya, A. Zlotnik, "An explicit staggered-grid method for numerical simulation of large-scale natural gas pipeline networks", *Applied Mathematical Modelling* 65 (2019) 34-51. [doi:10.1016/j.apm.2018.07.051](https://doi.org/10.1016/j.apm.2018.07.051)
+2. S. Göttlich, M. Schuster, A. Ulke, "On the Existence of Steady States for Blended Gas Flow with Non-Constant Compressibility Factor on Networks" (2026), Eq. (1.5). [arXiv:2602.08481](https://arxiv.org/abs/2602.08481)
+3. P. Domschke, B. Hiller, J. Lang, C. Tischendorf, "Modellierung von Gasnetzwerken: Eine Übersicht", TU Darmstadt preprint 2717 (2017), Eq. (7) and the 150 bar limit. [PDF](https://www.mathematik.tu-darmstadt.de/media/mathematik/forschung/preprint/preprints/2717.pdf)
+4. M. Schmidt et al., "GasLib -- A Library of Gas Network Instances", *Data* 2(4):40 (2017). [doi:10.3390/data2040040](https://doi.org/10.3390/data2040040)
+5. D. Gabriel, R. Krug, "A Transient Data Extension to the GasLib" (2022). [TRR 154](https://www.trr154.fau.de/transient-data/)
+
+---
+
 (gas-limitations)=
 ## Scope and roadmap
 
-Implemented: the six arc kinds above, fixed balanced nominations, one slack node, isothermal steady state. Not yet: parallel arcs, closed/switchable valves (currently a topology edit), pressure-specified entries / multiple slacks, elevation terms, transients. See the package README for the ordered roadmap.
+Implemented: the six arc kinds above, fixed balanced nominations, one slack node, isothermal; steady state, and transient pipes and networks (same arc kinds). Not yet: parallel arcs, closed/switchable valves (currently a topology edit), pressure-specified entries / multiple slacks, elevation terms, AGA-8 or GERG equations of state, compressor maps. See the package README for the ordered roadmap.

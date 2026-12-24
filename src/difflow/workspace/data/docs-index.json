@@ -1,5 +1,5 @@
 {
- "n_sections": 1321,
+ "n_sections": 1327,
  "sections": [
   {
    "anchor": "agents-the-difflow-mcp-server",
@@ -7879,7 +7879,7 @@
    "path": "Gas Transmission Network Unit Operations",
    "source": "unit-operations-gas.md",
    "targets": [],
-   "text": "![difflow_gas](../images/plugins/difflow-gas-logo.svg)\n\nThis document provides comprehensive documentation for the `difflow_gas` plugin, which models steady-state gas transmission networks as sequential-modular differentiable flowsheets.\n\n---\n\n(gas-overview)="
+   "text": "![difflow_gas](../images/plugins/difflow-gas-logo.svg)\n\nThis document provides comprehensive documentation for the `difflow_gas` plugin, which models gas transmission networks: steady state as sequential-modular differentiable flowsheets, and transients as an equation-oriented finite-volume model.\n\n---\n\n(gas-overview)="
   },
   {
    "anchor": "overview",
@@ -7889,7 +7889,7 @@
    "targets": [
     "gas-overview"
    ],
-   "text": "The `difflow_gas` plugin provides:\n\n- **Physics**: the squared-pressure isothermal pipe law `p_from^2 - p_to^2 = beta q|q|` (`isothermal_pipe_beta`; `weymouth_beta` is its historical alias), resistors, a choice of friction law (`friction=\"nikuradse\"` fully rough, the default and the GasLib benchmark form; `\"colebrook\"` at the line's Reynolds number; `\"weymouth\"`, Weymouth's diameter-only correlation `lambda = 0.032/d_in^(1/3)`; `\"panhandle_a\"` and `\"panhandle_b\"`, the flow-dependent Panhandle transmission factors `F = 7.2111 E (QG/d)^0.07305` and `F = 16.70 E (QG/d)^0.01961` with pipeline efficiency `efficiency=E`; `\"aga\"`, the AGA fully/partially turbulent pair with drag factor `drag_factor=0.96` (Menon, *Gas Pipeline Hydraulics*, 2005, Ch. 2; `lambda = 4/F^2`)), adiabatic compressor power (plain and NLP-smoothed), GasLib unit conversions. All coefficients are `jax.numpy` and differentiable in length, diameter, roughness, temperature, molar mass and Z. The pipe law omits the kinetic-energy term `2 ln(p_from/p_to)` of the full isothermal line equation; that is negligible against `lambda L/D` for transmission lines, and `difflow.compressible.isothermal_outlet_pressure` keeps it when it is not. \"Weymouth\" in the GasLib literature names the squared-pressure form, not Weymouth's friction factor.\n- **A parser-agnostic network model** (`GasNetwork`) covering pipes, compressor stations, open valves, control valves, resistors, and short pipes\n- **A topology-driven sequential decomposition** (`decompose`): the tear set and unit schedule of a meshed network are computed from the graph, not derived by hand\n- **Unit operations** for both computed and hand-built decompositions\n- **`GasNetworkFlowsheet`**: signed-flow Anderson tear solving plus a damped, jit- and grad-safe fixed-point solve (implicit function theorem gradients)\n- **A mechanical flowsheet builder** (`build_network_flowsheet`)\n- **Equation-oriented residual verification** (`difflow_gas.verify`) usable across solution methods\n\nAll operations are fully differentiable using JAX: gradients of any stream quantity with respect to compressor ratios, control valve drops, slack pressure, or pipe coefficients are exact, through the converged tear iteration."
+   "text": "The `difflow_gas` plugin provides:\n\n- **Physics**: the squared-pressure isothermal pipe law `p_from^2 - p_to^2 = beta q|q|` (`isothermal_pipe_beta`; `weymouth_beta` is its historical alias), resistors, a choice of friction law (`friction=\"nikuradse\"` fully rough, the default and the GasLib benchmark form; `\"colebrook\"` at the line's Reynolds number; `\"weymouth\"`, Weymouth's diameter-only correlation `lambda = 0.032/d_in^(1/3)`; `\"panhandle_a\"` and `\"panhandle_b\"`, the flow-dependent Panhandle transmission factors `F = 7.2111 E (QG/d)^0.07305` and `F = 16.70 E (QG/d)^0.01961` with pipeline efficiency `efficiency=E`; `\"aga\"`, the AGA fully/partially turbulent pair with drag factor `drag_factor=0.96` (Menon, *Gas Pipeline Hydraulics*, 2005, Ch. 2; `lambda = 4/F^2`)), adiabatic compressor power (plain and NLP-smoothed), GasLib unit conversions. All coefficients are `jax.numpy` and differentiable in length, diameter, roughness, temperature, molar mass and Z. The pipe law omits the kinetic-energy term `2 ln(p_from/p_to)` of the full isothermal line equation; that is negligible against `lambda L/D` for transmission lines, and `difflow.compressible.isothermal_outlet_pressure` keeps it when it is not. \"Weymouth\" in the GasLib literature names the squared-pressure form, not Weymouth's friction factor.\n- **A parser-agnostic network model** (`GasNetwork`) covering pipes, compressor stations, open valves, control valves, resistors, and short pipes\n- **A topology-driven sequential decomposition** (`decompose`): the tear set and unit schedule of a meshed network are computed from the graph, not derived by hand\n- **Unit operations** for both computed and hand-built decompositions\n- **`GasNetworkFlowsheet`**: signed-flow Anderson tear solving plus a damped, jit- and grad-safe fixed-point solve (implicit function theorem gradients)\n- **A mechanical flowsheet builder** (`build_network_flowsheet`)\n- **Transient pipes and networks** with line pack, flow reversal and cyclic horizons (`difflow_gas.transient`)\n- **Equation-oriented residual verification** (`difflow_gas.verify`) usable across solution methods\n\nAll operations are fully differentiable using JAX: gradients of any stream quantity with respect to compressor ratios, control valve drops, slack pressure, or pipe coefficients are exact, through the converged tear iteration."
   },
   {
    "anchor": "installation",
@@ -8010,7 +8010,59 @@
     "gas-op-junction",
     "gas-op-flowminus"
    ],
-   "text": "(gas-op-sourcehead)=\n`SourceHead(P_set)` --- pin the slack node's pressure. A nomination\nscenario fixes boundary *flows*, so one node must supply the pressure\nlevel; keeping it in a unit parameter rather than in the feed stream is\nwhat makes it differentiable through `Flowsheet._apply_params`.\n\n(gas-op-affineflow)=\n`AffineFlow(const, signs, T_k, P_pa)` --- a tree arc's flow from the\nnode's local mass balance, `q = const + \u03a3 signs_i q_i`, where `const` is\nthe node's nomination and the inlets are its child tree-arc flows and\nincident chord tears. T and P on the output are placeholders: a flow\nstream carries only flow.\n\n(gas-op-flowsplit)=\n`FlowSplit(w)` --- fixed draw: `w` to the first outlet, the remainder to\nthe second. For a demand branch whose flow the nomination fixes.\n\n(gas-op-tearsplit)=\n`TearSplit()` --- the same split with the flow taken from a second\n(tear) inlet instead of a parameter. The entry point of a hand-built\nrecycle that closes a loop.\n\n(gas-op-junction)=\n`Junction()` --- a network node: flows add, and the pressure comes from\nthe **first** inlet. Unlike difflow's `combine_streams` (which takes the\nminimum pressure), every arc at a gas node sees the same nodal pressure,\nso the junction takes it from the designated pressure-defining branch;\nat convergence all inlets agree, and the difference beforehand is a\nresidual rather than a modelling choice. The outlet temperature is the\nflow-weighted mean.\n\n(gas-op-flowminus)=\n`FlowMinus()` --- `q = q_a - q_b`, with T and P from `a`. Tear-update\nbookkeeping.\n\nParameters live in `ParamsMixin` dataclasses (`PipeParams`,\n`CompressorParams`, `ControlValveParams`, `SourceHeadParams`, ...), so\n`Flowsheet._apply_params` can rebind them functionally for\ndifferentiation.\n\n---\n\n(gas-limitations)="
+   "text": "(gas-op-sourcehead)=\n`SourceHead(P_set)` --- pin the slack node's pressure. A nomination\nscenario fixes boundary *flows*, so one node must supply the pressure\nlevel; keeping it in a unit parameter rather than in the feed stream is\nwhat makes it differentiable through `Flowsheet._apply_params`.\n\n(gas-op-affineflow)=\n`AffineFlow(const, signs, T_k, P_pa)` --- a tree arc's flow from the\nnode's local mass balance, `q = const + \u03a3 signs_i q_i`, where `const` is\nthe node's nomination and the inlets are its child tree-arc flows and\nincident chord tears. T and P on the output are placeholders: a flow\nstream carries only flow.\n\n(gas-op-flowsplit)=\n`FlowSplit(w)` --- fixed draw: `w` to the first outlet, the remainder to\nthe second. For a demand branch whose flow the nomination fixes.\n\n(gas-op-tearsplit)=\n`TearSplit()` --- the same split with the flow taken from a second\n(tear) inlet instead of a parameter. The entry point of a hand-built\nrecycle that closes a loop.\n\n(gas-op-junction)=\n`Junction()` --- a network node: flows add, and the pressure comes from\nthe **first** inlet. Unlike difflow's `combine_streams` (which takes the\nminimum pressure), every arc at a gas node sees the same nodal pressure,\nso the junction takes it from the designated pressure-defining branch;\nat convergence all inlets agree, and the difference beforehand is a\nresidual rather than a modelling choice. The outlet temperature is the\nflow-weighted mean.\n\n(gas-op-flowminus)=\n`FlowMinus()` --- `q = q_a - q_b`, with T and P from `a`. Tear-update\nbookkeeping.\n\nParameters live in `ParamsMixin` dataclasses (`PipeParams`,\n`CompressorParams`, `ControlValveParams`, `SourceHeadParams`, ...), so\n`Flowsheet._apply_params` can rebind them functionally for\ndifferentiation.\n\n---\n\n(gas-transient)="
+  },
+  {
+   "anchor": "transient-pipes-and-networks",
+   "heading": "Transient pipes and networks",
+   "path": "Gas Transmission Network Unit Operations > Transient pipes and networks",
+   "source": "unit-operations-gas.md",
+   "targets": [
+    "gas-transient"
+   ],
+   "text": "`difflow_gas.transient` adds time, and with it **line pack**: the gas stored in the pipes, which lets intake and delivery differ for hours. Example: `examples/85_gas_transient_pipe.ipynb`.\n\n```python\nimport jax.numpy as jnp\nimport difflow_gas as dg\n\npipe = dg.TransientGasPipe(dg.PipeGeometry(length=50e3, diameter=0.6), dg.PapayEOS(), n_cells=6)\nx0 = pipe.steady(p_in=60e5, m_out=50.0)                      # Pa, kg/s\nres = pipe.run(x0, dt=3600.0, nt=3, p_in=60e5, m_out=jnp.array([50.0, 80.0, -10.0]))\nassert res.converged\npack = pipe.line_pack(res.x)                                 # kg, one per step\n```"
+  },
+  {
+   "anchor": "model",
+   "heading": "Model",
+   "path": "Gas Transmission Network Unit Operations > Transient pipes and networks > Model",
+   "source": "unit-operations-gas.md",
+   "targets": [],
+   "text": "The isothermal Euler equations without the convective term and without elevation:\n\n$$\nA\\,\\partial_t\\rho + \\partial_x m = 0, \\qquad\n\\frac{1}{A}\\,\\partial_t m + \\partial_x p + \\frac{f\\,m|m|}{2DA^2\\rho} = 0\n$$\n\non a staggered grid: `nc` cells carry density, `nc + 1` faces carry signed mass flow, the end faces see the node pressures across half a cell. Staggering density and flux is the layout of Gyrya and Zlotnik [[1](#gas-transient-refs)]; they step explicitly, here each step is implicit Euler, so an hourly step is allowed. The three choices that matter:\n\n- `|m|` is `sqrt(m^2 + eps^2)`, so a flow may reverse inside the horizon with finite first and second derivatives.\n- The face density is the mean of its two neighbours; at an end face the node's density is the cell's scaled by the pressure ratio. With a constant compressibility factor the friction terms then telescope, and the steady state **is** the Weymouth law `p1^2 - p2^2 = beta q|q|` for any number of cells (agreement with `GasPipe`: 2e-13 relative).\n- The equation of state is needed only as `p(rho)`.\n\nNeglecting convective acceleration costs a relative error of order `(v/c)^2`: 0.05 % at 8 m/s, about 3 % at 60 m/s.\n\n**Equation of state.** `IdealGasEOS(molar_mass, z)` (constant `z`; use the same `z` as `isothermal_pipe_beta` to match the steady units), `PapayEOS(molar_mass, T_pc, p_pc)`, or any function `rho(p, T)`, which is inverted by Newton's method. Papay's compressibility factor, `z = 1 - 3.52 p_r exp(-2.26 T_r) + 0.274 p_r^2 exp(-1.878 T_r)`, is the usual choice for natural gas up to 150 bar [[2](#gas-transient-refs), [3](#gas-transient-refs)]; being quadratic in pressure it inverts in closed form.\n\n**Friction** is a constant Darcy factor per pipe: `PipeGeometry(friction=...)`, or Nikuradse's fully rough value from `roughness`."
+  },
+  {
+   "anchor": "networks",
+   "heading": "Networks",
+   "path": "Gas Transmission Network Unit Operations > Transient pipes and networks > Networks",
+   "source": "unit-operations-gas.md",
+   "targets": [],
+   "text": "`TransientGasNetwork(network, geometry, eos, n_cells)` takes the same `GasNetwork` as the steady solver plus a `PipeGeometry` per pipe. Pipes store gas; compressors, valves, control valves and resistors keep their steady relation at every instant. The nodes named in `supply_kg_s` are the boundary, and each needs either a pressure (`p_set`, bar) or a flow (`s_set`, kg/s, positive into the network), constant or as a profile. `gaslib40()` returns the GasLib-40 network [[4](#gas-transient-refs)] with its geometry.\n\n| call | what it does | differentiable |\n|---|---|---|\n| `steady_state(p_set, s_set, ratios, cv_drops_bar)` | steady row, by growing time steps from rest | yes |\n| `simulate(x0, dt, nt, ...)` | implicit Euler, step by step | yes, in every input |\n| `solve_horizon(dt, nt, ...)` | all steps at once, sparse Newton; **cyclic** if `x0` is not given | no (SciPy LU) |\n| `horizon_residual(X, dt, x0 or cyclic=True, ...)` | the residual, for your own NLP | yes |\n| `optimize_horizon(objective, dt, nt, bounds, ratios, ...)` | NLP over all states, boundary flows and compressor ratios (pounce) | - |\n\nIn a cyclic horizon the last row precedes the first, so an optimizer cannot win by draining the pipes. Results carry `converged` and the largest residual per step; a demand the pipes cannot deliver has no solution and comes back with `converged=False`.\n\n`DynamicGasPipe` is the same pipe as a method-of-lines `DynamicUnit` for `difflow.dynamic` (inlet pressure and outlet demand as inputs). It is stiff: sound crosses a cell in seconds. Use `\"diffrax:kvaerno5\"`."
+  },
+  {
+   "anchor": "verification",
+   "heading": "Verification",
+   "path": "Gas Transmission Network Unit Operations > Transient pipes and networks > Verification",
+   "source": "unit-operations-gas.md",
+   "targets": [],
+   "text": "Asserted in `tests/reference/gas_transient_check.py`:\n\n- **Step change**, Gyrya and Zlotnik [[1](#gas-transient-refs)], Sec. 5.2: outlet pressure within 0.045 MPa (of 6.5) and inlet flux within 14 kg/m\u00b2/s (of 1200) of values read off their Fig. 5, for both their ideal and their non-ideal gas. Their text cuts the flux to a tenth at 30 min; their figure plots a twentieth, which is what was matched.\n- **GasLib-40 stationary state** of the TRR 154 transient data [[5](#gas-transient-refs)]: 7e-7 bar when marched on their 5 km implicit grid. Integrated exactly, single pipes differ from the published pressures by up to 3 bar where the pressure is low: that is the grid error of the published state, and not a target to match.\n- **Time integration**: against `DynamicGasPipe` the implicit Euler error falls tenfold for ten times the steps.\n- **Mass**: line-pack change equals integrated inflow minus outflow to round-off.\n- **Sparsity**: GasLib-40 with 3 cells and 24 steps has 8424 unknowns and 29 424 Jacobian nonzeros, 0.05 % of dense."
+  },
+  {
+   "anchor": "how-many-cells-and-steps",
+   "heading": "How many cells and steps?",
+   "path": "Gas Transmission Network Unit Operations > Transient pipes and networks > How many cells and steps?",
+   "source": "unit-operations-gas.md",
+   "targets": [],
+   "text": "GasLib-40, exits swinging \u00b110 % over a cyclic day, compressor ratios 1.2, compared at whole hours with 12 cells and 192 steps:\n\n| cells per pipe | steps per day | unknowns | max pressure error (bar) | line-pack swing error |\n|---:|---:|---:|---:|---:|\n| 3 | 24 | 8 424 | 0.39 | -4.4 % |\n| 6 | 24 | 14 040 | 0.39 | -4.4 % |\n| 3 | 48 | 16 848 | 0.18 | -2.1 % |\n| 6 | 48 | 28 080 | 0.17 | -2.1 % |\n\nFor daily swings the error is all in the time step; add steps, not cells. Fast events (a valve closing) need cells of about a kilometre and steps of seconds.\n\n(gas-transient-refs)="
+  },
+  {
+   "anchor": "references",
+   "heading": "References",
+   "path": "Gas Transmission Network Unit Operations > Transient pipes and networks > References",
+   "source": "unit-operations-gas.md",
+   "targets": [
+    "gas-transient-refs"
+   ],
+   "text": "1. V. Gyrya, A. Zlotnik, \"An explicit staggered-grid method for numerical simulation of large-scale natural gas pipeline networks\", *Applied Mathematical Modelling* 65 (2019) 34-51. [doi:10.1016/j.apm.2018.07.051](https://doi.org/10.1016/j.apm.2018.07.051)\n2. S. G\u00f6ttlich, M. Schuster, A. Ulke, \"On the Existence of Steady States for Blended Gas Flow with Non-Constant Compressibility Factor on Networks\" (2026), Eq. (1.5). [arXiv:2602.08481](https://arxiv.org/abs/2602.08481)\n3. P. Domschke, B. Hiller, J. Lang, C. Tischendorf, \"Modellierung von Gasnetzwerken: Eine \u00dcbersicht\", TU Darmstadt preprint 2717 (2017), Eq. (7) and the 150 bar limit. [PDF](https://www.mathematik.tu-darmstadt.de/media/mathematik/forschung/preprint/preprints/2717.pdf)\n4. M. Schmidt et al., \"GasLib -- A Library of Gas Network Instances\", *Data* 2(4):40 (2017). [doi:10.3390/data2040040](https://doi.org/10.3390/data2040040)\n5. D. Gabriel, R. Krug, \"A Transient Data Extension to the GasLib\" (2022). [TRR 154](https://www.trr154.fau.de/transient-data/)\n\n---\n\n(gas-limitations)="
   },
   {
    "anchor": "scope-and-roadmap",
@@ -8020,7 +8072,7 @@
    "targets": [
     "gas-limitations"
    ],
-   "text": "Implemented: the six arc kinds above, fixed balanced nominations, one slack node, isothermal steady state. Not yet: parallel arcs, closed/switchable valves (currently a topology edit), pressure-specified entries / multiple slacks, elevation terms, transients. See the package README for the ordered roadmap."
+   "text": "Implemented: the six arc kinds above, fixed balanced nominations, one slack node, isothermal; steady state, and transient pipes and networks (same arc kinds). Not yet: parallel arcs, closed/switchable valves (currently a topology edit), pressure-specified entries / multiple slacks, elevation terms, AGA-8 or GERG equations of state, compressor maps. See the package README for the ordered roadmap."
   },
   {
    "anchor": "electrical-grid-unit-operations",

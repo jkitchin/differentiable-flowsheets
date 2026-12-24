@@ -33,6 +33,8 @@ live in the `gaslib` repository alongside their reports.
 | `units/`          | pipes, compressors, valves, control valves, topology units       |
 | `flowsheet`       | `GasNetworkFlowsheet`: signed-flow Anderson solve + damped differentiable solve |
 | `flowsheets`      | `build_network_flowsheet()`: Decomposition -> flowsheet, power helper |
+| `transient`       | finite-volume transient pipes and networks: line pack, reversal, cyclic horizons, horizon optimization |
+| `cases`           | `gaslib40()`: GasLib-40 with pipe geometry                        |
 | `verify`          | full equation-oriented residual checks, bounds, compressor margins |
 
 ## The model
@@ -142,6 +144,12 @@ assert rep.ok   # balances ~1e-9 kg/s, pipe laws ~1e-9 bar^2, ...
 same checker validates solutions from any other method (Pyomo,
 equation-oriented interior-point solvers) for cross-method studies.
 
+## Transients
+
+`TransientGasPipe` / `TransientGasNetwork` add time and line pack to the same
+`GasNetwork` (see `docs/unit-operations-gas.md`, transient section, and
+`examples/85_gas_transient_pipe.ipynb`).
+
 ## Optimization guidance
 
 Two hard-won lessons from the GasLib studies, encoded here as advice
@@ -214,7 +222,8 @@ Not yet implemented, in rough order of need:
 - free boundary flows / multiple slack nodes (pressure-specified
   entries),
 - elevation terms in the pipe law, richer friction/compressibility,
-- transients (difflow's `dynamic` machinery is the natural home).
+- AGA-8 / GERG-2008 equations of state and Reynolds-dependent friction in
+  the transient pipes.
 
 ## Testing
 
