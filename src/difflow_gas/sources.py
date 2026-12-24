@@ -98,10 +98,17 @@ def mass_fractions(mole_fractions: dict) -> tuple[dict, float]:
             total / sum(mole_fractions.values()))
 
 
-def _ramp_rows(s, ramp, dt, cyclic):
-    """``|s_i - s_{i-1}| <= ramp dt``, as rows that are feasible at <= 0."""
-    prev = jnp.concatenate([s[-1:], s[:-1]]) if cyclic else s[:-1]
-    ds = (s if cyclic else s[1:]) - prev
+def _ramp_rows(s, ramp, dt, cyclic, s0=None):
+    """``|s_i - s_{i-1}| <= ramp dt``, as rows that are feasible at <= 0.
+
+    The rate before the first step is the last one (``cyclic``) or ``s0``;
+    with neither, the first step is free."""
+    if cyclic:
+        s0 = s[-1]
+    if s0 is None:
+        ds = s[1:] - s[:-1]
+    else:
+        ds = s - jnp.concatenate([jnp.reshape(jnp.asarray(s0, float), (1,)), s[:-1]])
     lim = ramp * jnp.broadcast_to(jnp.asarray(dt, float), s.shape)[-ds.shape[0]:]
     return jnp.concatenate([ds - lim, -ds - lim])
 
@@ -291,14 +298,15 @@ class GasWellCluster:
         hi = float(self.params.s_max)
         return np.zeros(nt), np.full(nt, min(hi, 1e19))
 
-    def constraints(self, s, p_bar, dt, cyclic: bool = True):
+    def constraints(self, s, p_bar, dt, cyclic: bool = True, s0=None):
         """Rows that must be <= 0: deliverability at each step (scaled by
-        ``p_res^2``), then the ramp limit if there is one."""
+        ``p_res^2``), then the ramp limit if there is one. ``s0`` is the rate
+        before the first step of a horizon that is not cyclic."""
         P = self.params
         out = -self.gap_bar2(s, p_bar) / (P.p_res / BAR_TO_PA) ** 2
         if P.ramp_max is None:
             return out
-        return jnp.concatenate([out, _ramp_rows(s, P.ramp_max, dt, cyclic)])
+        return jnp.concatenate([out, _ramp_rows(s, P.ramp_max, dt, cyclic, s0)])
 
     def component_flows(self, s) -> dict:
         """Mass flow of each component (kg/s) at total rate ``s``."""
@@ -430,11 +438,13 @@ class AssociatedGasSource:
         return tuple(np.broadcast_to(np.asarray(self.rate(u)), (nt,))
                      for u in (-1.0, 1.0))
 
-    def constraints(self, s, p_bar, dt, cyclic: bool = True):
-        """The ramp limit, as rows that must be <= 0; empty without one."""
+    def constraints(self, s, p_bar, dt, cyclic: bool = True, s0=None):
+        """The ramp limit, as rows that must be <= 0; empty without one.
+        ``s0`` is the rate before the first step of a horizon that is not
+        cyclic."""
         if self.params.ramp_max is None:
             return jnp.zeros(0)
-        return _ramp_rows(s, self.params.ramp_max, dt, cyclic)
+        return _ramp_rows(s, self.params.ramp_max, dt, cyclic, s0)
 
     def component_flows(self, s) -> dict:
         """Mass flow of each component (kg/s) at total rate ``s``."""
@@ -497,23 +507,50 @@ def solve_network(network: GasNetwork, p_set: dict, s_set: dict | None = None,
     ip = {n: i for i, n in enumerate(layout.nodes)}
     i_s = {n: layout.slice_s.start + i for i, n in enumerate(layout.supply_nodes)}
 
-    def fun(x, eps):
+    def fun(x, args):
+        eps, c, p_old = args
         rows = [network_residuals(x, network, layout, ratios=ratios,
                                   cv_drops_bar=cv_drops_bar, eps_flow=eps)]
         spec = [x[ip[n]] - v for n, v in p_set.items()]
         spec += [x[i_s[n]] - (v(x[ip[n]]) if callable(v) else v)
                  for n, v in s_set.items()]
-        return jnp.concatenate([*rows, jnp.stack(spec)])
+        r = jnp.concatenate([*rows, jnp.stack(spec)])
+        # the first rows are the node balances: c (kg/s/bar) gives nodes storage
+        return r.at[layout.slice_p].add(-c * (x[layout.slice_p] - p_old))
 
     p0 = (sum(jnp.asarray(v, float) for v in p_set.values()) / len(p_set)
           if p_set else jnp.asarray(50.0))
     x = jnp.zeros(layout.size).at[layout.slice_p].set(p0)
     x = jax.lax.stop_gradient(x)
     newton = optx.Newton(rtol=1e-12, atol=tol)
+
+    def solve(x, eps, c, solver=newton, steps=max_steps):
+        x = jax.lax.stop_gradient(x)
+        return optx.root_find(fun, solver, x, (eps, c, x[layout.slice_p]),
+                              max_steps=steps, throw=False).value
+
     # |q| -> sqrt(q^2 + eps^2): with eps far above the flows friction is linear
-    for eps in (300.0, 100.0, 30.0, 10.0, 3.0, 0.3, EPS_FLOW):
-        x = optx.root_find(fun, newton, jax.lax.stop_gradient(x), eps,
-                           max_steps=max_steps, throw=False).value
-    res = jnp.max(jnp.abs(fun(x, EPS_FLOW)))
+    smoothing = (300.0, 100.0, 30.0, 10.0, 3.0, 0.3, EPS_FLOW)
+    if not p_set:
+        # Only the sources hold the pressure, and a shut or capped one does not:
+        # its rate is flat there and Newton has nothing to go on. Give the nodes
+        # storage and march, so the level drifts to where supply meets demand. A
+        # trust region keeps an iterate from jumping back across shut-in.
+        trust = optx.LevenbergMarquardt(rtol=1e-10, atol=1e-8)
+        scale = sum(jnp.abs(jnp.asarray(v(p0) if callable(v) else v, float))
+                    for v in s_set.values())
+        scale = jax.lax.stop_gradient(jnp.maximum(scale, 1e-3))
+        # near the real friction: far more would ask for negative pressures
+        smoothing = (0.3 * scale, 0.03 * scale, EPS_FLOW)
+        steps = jnp.asarray([10.0] * 10 + [3.0] * 4 + [1.0] * 3 + [0.3] * 3
+                            + [0.1] * 3 + [0.01] * 3)
+        x, _ = jax.lax.scan(lambda x, k: (solve(
+            x, smoothing[0], k * scale / p0, trust, 200), None), x, steps)
+        for eps in smoothing:
+            x = solve(x, eps, 0.0, trust, 200)
+        smoothing = smoothing[-1:]
+    for eps in smoothing:
+        x = solve(x, eps, 0.0)
+    res = jnp.max(jnp.abs(fun(x, (EPS_FLOW, 0.0, x[layout.slice_p]))))
     p, q, s, _ = layout.unpack(x)
     return {"p": p, "q": q, "s": s, "residual": res, "converged": res < 1e-5}

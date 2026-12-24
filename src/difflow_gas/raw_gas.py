@@ -54,6 +54,7 @@ import numpy as np
 
 from difflow.database import get_critical_props
 from difflow.eos import CriticalProperties, PengRobinson, eos_pressure_TV
+from difflow.flowsheet import _concrete
 from difflow.params_mixin import ParamsMixin
 from difflow.streams import Stream
 from difflow_gas.network import GasNetwork
@@ -221,6 +222,9 @@ class RawGasNetwork(TransientGasNetwork):
     """
 
     _default_bounds = {"p": (1e-2, 1e19), "rho": (0.0, 1e19), "w": (0.0, 1.0)}
+    # where nothing flows the steady equations leave the composition free; this
+    # much storage (dt = 30 000 years) keeps the one the march ended on
+    _steady_inv_dt = 1e-12
 
     def __init__(self, network: GasNetwork,
                  geometry: Mapping[str, PipeGeometry], mixture: RawGasMixture,
@@ -328,6 +332,31 @@ class RawGasNetwork(TransientGasNetwork):
         return sp[..., None] * feed + sm[..., None] * w
 
     # -- equations ---------------------------------------------------------------
+
+    def _need_feeds(self, s):
+        """Raise if a supply node without a composition delivers gas; ``s`` maps
+        node -> flow. Unknown (traced, callable) flows are not judged."""
+        bad = [n for n, f in zip(self.supply_nodes, self._has_feed) if not f
+               and n in s and (_concrete(s[n]) or 0.0) > self.eps_flow]
+        if bad:
+            raise ValueError(f"supply nodes {bad} deliver gas but have no "
+                             "composition: add them to feeds")
+
+    def steady_state(self, p_set=None, s_set=None, ratios=None,
+                     cv_drops_bar=None, guess=None, tol: float = 1e-9):
+        """As :meth:`TransientGasNetwork.steady_state
+        <difflow_gas.transient.TransientGasNetwork.steady_state>`. A pipe in
+        which nothing flows keeps the composition of ``guess`` (by default the
+        mean of the feeds).
+
+        Raises:
+            ValueError: also when a supply node that delivers gas has no
+                composition in ``feeds``.
+        """
+        self._need_feeds(s_set or {})
+        x = super().steady_state(p_set, s_set, ratios, cv_drops_bar, guess, tol)
+        self._need_feeds({n: self.supply(x, n) for n in self.supply_nodes})
+        return x
 
     def initial_guess(self, p_bar):
         """A packed row at rest at a uniform pressure (bar), filled with the
@@ -446,7 +475,8 @@ class MixingHeader:
     solved for all components but the last, which closes the sum to one.
     Only lines flowing in count; which ones those are is decided by the sign
     of each flow, through the same smooth split as the pipes
-    (:func:`split_flow`), so the composition and its gradient stay continuous
+    (:func:`split_flow`; the unit weighs a line that is exactly shut with zero),
+    so the composition and its gradient stay continuous
     when a line reverses. Every node of a :class:`RawGasNetwork` is such a
     header.
 
@@ -506,14 +536,19 @@ class MixingHeader:
         F = jnp.stack([jnp.stack([jnp.asarray(s[k], float) for k in keys])
                        for s in lines])
         m = jnp.sum(F, axis=1)
-        # an empty line has no composition: give it an even one, at zero weight
-        shut = m == 0.0
-        comp = jnp.where(shut[:, None], 1.0 / len(keys),
-                         F / jnp.where(shut, 1.0, m)[:, None])
-        into, _ = split_flow(m, self.params["eps_flow"])
-        into = jnp.where(shut, 0.0, into)
+        # An empty line has no composition, so weigh its component flows and not
+        # its composition: nothing at m = 0, but with the slope of an inflow.
+        eps = self.params["eps_flow"]
+        share = 0.5 * (1.0 + m / jnp.sqrt(m * m + eps * eps))
+        into = share @ F
         total = jnp.sum(into)
-        w = into @ comp[:, :-1] / jnp.where(total > 0, total, 1.0)
+        # without inflow, fall back smoothly on the mean of all lines
+        size = jnp.sum(jnp.abs(F), axis=0)
+        idle = jnp.sum(size) == 0.0
+        mean = jnp.where(idle, 1.0 / len(keys),
+                         size / jnp.where(idle, 1.0, jnp.sum(size)))
+        rest = split_flow(-total, eps)[0]
+        w = ((into + rest * mean) / (total + rest))[:-1]
         out = jnp.append(w, 1.0 - jnp.sum(w)) * jnp.sum(m)
         return {**{k: out[i] for i, k in enumerate(keys)},
                 "T": lines[0]["T"], "P": lines[0]["P"]}

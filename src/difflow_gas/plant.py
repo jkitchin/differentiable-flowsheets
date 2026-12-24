@@ -30,7 +30,7 @@ from dataclasses import dataclass
 
 import jax.numpy as jnp
 
-from difflow.database import get_critical_props
+from difflow.database import get_critical_props, resolve_alias
 from difflow.params_mixin import ParamsMixin
 from difflow_gas.physics import R_UNIVERSAL
 
@@ -46,6 +46,8 @@ DEFAULT_RECOVERIES = {
 _C4_PLUS = 0.9999
 _LIGHT = ("hydrogen", "helium", "oxygen", "argon", "carbon_monoxide")
 _ACID = ("carbon_dioxide", "CO2", "hydrogen_sulfide", "H2S")
+_MW_C4 = 56.0  # kg/kmol, just below the butenes
+
 
 
 @dataclass
@@ -125,8 +127,9 @@ class ReducedGasPlant:
     for a plant nobody described.
 
     Raises:
-        ValueError: a recovery outside [0, 1] or for an unknown component, or
-            a nonpositive capacity.
+        ValueError: a recovery outside [0, 1] or for an unknown component, a
+            component lighter than C4 with neither a default nor a given
+            recovery, or a nonpositive capacity.
 
     Example:
         >>> plant = ReducedGasPlant(["methane", "ethane", "water"],
@@ -166,8 +169,10 @@ class ReducedGasPlant:
                  liquids: tuple = ("condensate", "water"),
                  acid_gases: tuple = _ACID, **params):
         self.species = list(species)
-        given = dict(recoveries or {})
-        unknown = set(given) - set(self.species)
+        keys = [resolve_alias(k) for k in self.species]
+        liquids, acid_gases = {resolve_alias(k) for k in liquids}, {resolve_alias(k) for k in acid_gases}
+        given = {resolve_alias(k): v for k, v in (recoveries or {}).items()}
+        unknown = {k for k in (recoveries or {}) if resolve_alias(k) not in keys}
         if unknown:
             raise ValueError(f"recoveries for {sorted(unknown)}, which are not "
                              f"among the species {self.species}")
@@ -177,14 +182,20 @@ class ReducedGasPlant:
             raise ValueError("capacity must be positive")
         table = {**dict.fromkeys(_LIGHT, 0.0), **DEFAULT_RECOVERIES, **given}
         # CO2 that slips past the amine unit stays with the gas by default
-        rec = [table.get(k, 0.0 if k in acid_gases else _C4_PLUS)
-               for k in self.species]
-        self._liquid = jnp.array([float(k in liquids) for k in self.species])
-        self._acid = jnp.array([float(k in acid_gases) for k in self.species])
-        self._fuel = jnp.array([float(k == "methane") for k in self.species])
+        table = {**dict.fromkeys(acid_gases, 0.0), **table}
+        self._liquid = jnp.array([float(k in liquids) for k in keys])
+        self._acid = jnp.array([float(k in acid_gases) for k in keys])
+        self._fuel = jnp.array([float(k == "methane") for k in keys])
         # liquids never reach the compressor: their molar mass is not needed
-        self._M = jnp.array([1.0 if k in liquids else get_critical_props(k).MW
-                             for k in self.species])
+        M = [1.0 if k in liquids else get_critical_props(name).MW
+             for k, name in zip(keys, self.species)]
+        self._M = jnp.array(M)
+        unset = [name for k, name, mw in zip(keys, self.species, M)
+                 if k not in table and k not in liquids and mw < _MW_C4]
+        if unset:
+            raise ValueError(f"no default recovery for {unset}: give one in "
+                             "recoveries")
+        rec = [table.get(k, _C4_PLUS) for k in keys]
         self.params = ReducedGasPlantParams(
             recovery=jnp.array(rec), capacity=capacity, c0=c0, c1=c1,
             acid_gas_cost=acid_gas_cost, **params)

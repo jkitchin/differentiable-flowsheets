@@ -63,6 +63,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Sequence
 
+import jax
 import jax.numpy as jnp
 from jax import Array
 
@@ -376,7 +377,8 @@ def _signed_square(q: Array, eps_flow: float) -> Array:
     --- around 5e-9 at 1 kg/s, far below any meter's precision --- but
     pass ``eps_flow=0.0`` to recover ``verify``'s exact form.
     """
-    if eps_flow > 0.0:
+    # a traced eps_flow cannot be compared here; it is taken to be positive
+    if isinstance(eps_flow, jax.core.Tracer) or eps_flow > 0.0:
         return q * jnp.sqrt(q * q + eps_flow * eps_flow)
     return q * jnp.abs(q)
 

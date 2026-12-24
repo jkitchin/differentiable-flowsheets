@@ -100,3 +100,26 @@ def test_mixing_header():
         h()
     with pytest.raises(ValueError, match="same components"):
         h(s(1.0, 1.0), {"F_gas": 1.0, "T": 300.0, "P": 5e6})
+
+
+def test_header_with_a_shut_line():
+    """A line at exactly zero flow had a zero gradient."""
+    s = lambda a, b: {"F_methane": a, "F_water": b, "T": 300.0, "P": 5e6}  # noqa: E731
+    f = lambda m: dg.MixingHeader()(s(0.0, m), s(10.0, 0.0))["F_water"]  # noqa: E731
+    assert f(0.0) == 0.0 and jax.grad(f)(0.0) > 0
+    out = dg.MixingHeader()(s(0.0, 0.0), s(0.0, 0.0))
+    assert out["F_methane"] == 0.0 and out["F_water"] == 0.0
+
+
+def test_steady_state_at_rest_is_finite():
+    """Nothing fixes the composition of gas at rest: the solve gave NaN."""
+    pipe = dg.RawGasPipe(GEO, MIX, A, n_cells=2)
+    x = pipe.steady(p_in=60e5, m_out=0.0)
+    assert jnp.isfinite(x).all()
+    assert jnp.allclose(pipe.cell_composition(x, "pipe"), MIX.fractions(A), atol=1e-4)
+
+
+def test_supplying_node_needs_a_feed():
+    rn = _net().with_feeds({"w1": A})
+    with pytest.raises(ValueError, match="w2.*no composition"):
+        rn.steady_state({"plant": 40.0}, {"w1": 20.0, "w2": 10.0})

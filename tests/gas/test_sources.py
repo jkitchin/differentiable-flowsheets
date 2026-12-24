@@ -127,3 +127,40 @@ def test_associated_gas_validation():
         dg.AssociatedGasSource(1.0, flex=1.5)
     with pytest.raises(ValueError, match="all liquid"):
         dg.AssociatedGasSource.from_oil_rate(1.0, 1.0, 18.0, composition={"water": 1.0})
+
+
+def test_well_alone_sets_the_pressure():
+    """Newton from 50 bar ran off to infinite pressure."""
+    def well_pressure(demand, p_res, s_max):
+        w = dg.GasWellCluster(p_res, 6e-11, 0.85, s_max=s_max)
+        r = dg.solve_network(_net(), {}, {"well": w.open_flow, "plant": -demand})
+        return r["p"]["well"], r["converged"]
+
+    p_res = jnp.array([120e5, 120e5, 45e5])
+    (p, ok), g = jax.jit(jax.vmap(jax.value_and_grad(well_pressure, has_aux=True)))(
+        jnp.array([10.0, 10.0, 2.0]), p_res, jnp.array([jnp.inf, 20.0, jnp.inf]))
+    assert ok.all() and (p > 0).all() and (p < p_res / 1e5).all() and jnp.isfinite(g).all()
+
+
+def test_ramp_from_the_initial_rate():
+    w = dg.GasWellCluster(**WELL, ramp_max=1e-3)
+    s, p = jnp.array([50.0, 50.0]), jnp.array([40.0, 40.0])
+    c = w.constraints(s, p, 3600.0, cyclic=False, s0=5.0)
+    assert c.shape == (6,) and c.max() > 0
+    assert w.constraints(s, p, 3600.0, cyclic=False).max() <= 0
+
+
+def test_user_bounds_and_initial_state_bind_a_source():
+    pytest.importorskip("asdex")
+    pytest.importorskip("pounce")
+    tn = _transient()
+    w = dg.GasWellCluster(**WELL, s_max=30.0, ramp_max=1e-3)
+    x0 = tn.steady_state({"plant": 40.0}, {"well": 5.0})
+    run = lambda b: tn.optimize_horizon(  # noqa: E731
+        lambda X, u: -jnp.mean(tn.supply(X, "well")), 3600.0, 2,
+        {"p_plant": (40.0, 40.0), "s_well": b}, sources={"well": w}, x0=x0)
+    r, _, info = run((0.0, 10.0))
+    s = tn.supply(r.x, "well")
+    assert info["status"] == 0 and s[0] < 5.0 + 3.6 + 1e-4 and s.max() < 10.0 + 1e-4
+    with pytest.raises(ValueError, match="no rate"):
+        run((40.0, 50.0))

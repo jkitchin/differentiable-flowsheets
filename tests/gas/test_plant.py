@@ -36,3 +36,12 @@ def test_plant_validation():
         dg.ReducedGasPlant(SP, **KW, recoveries={"ethane": 1.1})
     with pytest.raises(ValueError, match="capacity"):
         dg.ReducedGasPlant(SP, **{**KW, "capacity": 0.0})
+    with pytest.raises(ValueError, match="no default recovery"):
+        dg.ReducedGasPlant(["methane", "ethylene"], **KW)
+
+
+def test_species_names_are_read_like_the_database():
+    p = dg.ReducedGasPlant(["Methane", "co2", "N-Butane"], **KW, recoveries={"n-butane": 0.5})
+    q = dg.ReducedGasPlant(["methane", "carbon_dioxide", "n_butane"], **KW, recoveries={"n_butane": 0.5})
+    assert jnp.array_equal(p.params.recovery, q.params.recovery)
+    assert jnp.array_equal(p._acid, q._acid) and jnp.array_equal(p._fuel, q._fuel)

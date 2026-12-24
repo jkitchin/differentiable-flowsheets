@@ -142,3 +142,19 @@ def test_validation():
         pipe.run(x0, 60.0, 3, p_in=60e5, m_out=jnp.ones(2))
     with pytest.raises(KeyError):
         pipe.index("nope")
+
+
+def test_steady_state_differentiable_in_a_set_pressure():
+    pipe = dg.TransientGasPipe(GEO, n_cells=2)
+    assert jnp.isfinite(jax.grad(lambda p: pipe.outlet_pressure(pipe.steady(p_in=p, m_out=50.0)))(60e5))
+    unit = dg.DynamicGasPipe(GEO, n_cells=2)
+    g = jax.grad(lambda P: jnp.sum(unit.initial_state(
+        {"inlet": dg.gas_stream(0.0, 283.15, P), "demand": dg.gas_stream(50.0, 283.15, 1e5)})))(60e5)
+    assert jnp.isfinite(g)
+
+
+def test_steady_state_warns_when_it_fails():
+    from difflow.flowsheet import ConvergenceWarning
+
+    with pytest.warns(ConvergenceWarning, match="not a steady state"):
+        dg.TransientGasPipe(GEO, n_cells=2).steady(p_in=60e5, m_out=500.0)

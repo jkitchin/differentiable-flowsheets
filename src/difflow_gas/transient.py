@@ -54,6 +54,7 @@ References:
 from __future__ import annotations
 
 import math
+import warnings
 from dataclasses import dataclass
 from typing import Any, Callable, Mapping
 
@@ -65,6 +66,7 @@ from jax import Array
 
 from difflow.dynamic.base import DynamicUnitBase
 from difflow.dynamic.state import StateSpec, StateVar
+from difflow.flowsheet import ConvergenceWarning, _concrete
 from difflow.params_mixin import ParamsMixin
 
 from difflow_gas.network import GasNetwork
@@ -328,6 +330,8 @@ class TransientGasNetwork:
 
     #: variable block -> bounds used by :meth:`optimize_horizon`
     _default_bounds = {"p": (1e-2, 1e19), "rho": (1e-2, 1e19)}
+    #: ``1/dt`` (1/s) of the last solve of :meth:`steady_state`
+    _steady_inv_dt = 0.0
 
     def __init__(self, network: GasNetwork,
                  geometry: Mapping[str, PipeGeometry],
@@ -629,7 +633,8 @@ class TransientGasNetwork:
         """A packed row at rest at a uniform pressure (bar)."""
         rho = self.eos(jnp.asarray(p_bar * BAR_TO_PA), self.T)
         return jnp.concatenate([
-            jnp.full(self.n_nodes, float(p_bar)), jnp.full(self.n_cells, rho),
+            jnp.full(self.n_nodes, jnp.asarray(p_bar, float)),
+            jnp.full(self.n_cells, rho),
             jnp.zeros(self.n_faces + self.n_others + self.n_supply)])
 
     def steady_state(self, p_set=None, s_set=None, ratios=None,
@@ -652,7 +657,25 @@ class TransientGasNetwork:
         Raises:
             ValueError: no pressure is set, or a node is over- or
                 under-specified.
+
+        Warns:
+            ConvergenceWarning: the largest residual exceeds 1e-5, e.g. for a
+                demand the pipes cannot deliver; the row is then not a steady
+                state. Not raised under ``jit`` or ``grad``, where the
+                residual has no value: check :meth:`step_residual` there.
         """
+        x, res = self._steady_row(p_set, s_set, ratios, cv_drops_bar, guess, tol)
+        r = _concrete(res)
+        if r is not None and not r < 1e-5:
+            warnings.warn(
+                f"steady_state did not converge (largest residual {r:.3g}): the "
+                "returned row is not a steady state. The boundary conditions may "
+                "have none, e.g. a demand the pipes cannot deliver.",
+                ConvergenceWarning, stacklevel=2)
+        return x
+
+    def _steady_row(self, p_set, s_set, ratios, cv_drops_bar, guess, tol=1e-9):
+        """``(row, largest residual)`` of :meth:`steady_state`, unchecked."""
         if not p_set:
             raise ValueError("a steady state needs at least one pressure "
                              "(p_set): flows alone leave the line pack free")
@@ -675,7 +698,8 @@ class TransientGasNetwork:
 
         x, _ = jax.lax.scan(body, x, jnp.repeat(inv, 3))
         x = sg(x)
-        return self._solve_row(x, x, 0.0, spec, vals[0], ratios, drops, tol, 30)[0]
+        return self._solve_row(x, x, self._steady_inv_dt, spec, vals[0], ratios,
+                               drops, tol, 30)
 
     def simulate(self, x0, dt, nt: int, p_set=None, s_set=None, ratios=None,
                  cv_drops_bar=None, tol: float = 1e-8, max_steps: int = 30):
@@ -753,8 +777,8 @@ class TransientGasNetwork:
             mean = lambda d: {  # noqa: E731
                 k: v if callable(v) else jnp.mean(jnp.asarray(v, float))
                 for k, v in (d or {}).items()}
-            guess = x0 if x0 is not None else self.steady_state(
-                mean(p_set), mean(s_set), mean(ratios), mean(cv_drops_bar))
+            guess = x0 if x0 is not None else self._steady_row(
+                mean(p_set), mean(s_set), mean(ratios), mean(cv_drops_bar), None)[0]
         X0 = jnp.broadcast_to(jnp.reshape(jnp.asarray(guess), (-1, self.size)),
                               (nt, self.size)).ravel()
         kw = {"cyclic": True} if x0 is None else {"x0": x0}
@@ -798,7 +822,8 @@ class TransientGasNetwork:
             cv_drops_bar: control valve arc id -> scalar or profile.
             sources: supply node -> source object
                 (:mod:`difflow_gas.sources`): its rate becomes a control within
-                its ``bounds`` and subject to its ``constraints``.
+                its ``bounds`` and subject to its ``constraints``. An entry of
+                ``bounds`` for the same flow narrows the source's own.
             inequality: ``c(X, controls) -> array``, feasible where ``<= 0``.
             x0: initial row; None makes the horizon cyclic.
             guess: starting row or horizon. A converged simulation or
@@ -826,7 +851,12 @@ class TransientGasNetwork:
         sources = sources or {}
         for node, src in sources.items():
             i = self.index(f"s_{node}")
-            lb[:, i], ub[:, i] = src.bounds(nt)
+            lo, hi = src.bounds(nt)
+            lo, hi = np.maximum(lb[:, i], lo), np.minimum(ub[:, i], hi)
+            if np.any(lo > hi + 1e-9):
+                raise ValueError(f"bounds on 's_{node}' leave no rate that its "
+                                 "source allows")
+            lb[:, i], ub[:, i] = lo, np.maximum(lo, hi)
         clo = [np.asarray(_per_step(v[0], nt)) for v in free.values()]
         chi = [np.asarray(_per_step(v[1], nt)) for v in free.values()]
         lb = np.concatenate([lb.ravel(), *clo])
@@ -845,7 +875,8 @@ class TransientGasNetwork:
             r = self.horizon_residual(X, dt, ratios={**held, **u},
                                       cv_drops_bar=cv_drops_bar, **kw)
             extra = [src.constraints(self.supply(X, node), self.pressure(X, node),
-                                     dt, cyclic=x0 is None)
+                                     dt, cyclic=x0 is None,
+                                     s0=None if x0 is None else self.supply(x0, node))
                      for node, src in sources.items()]
             if inequality is not None:
                 extra.append(jnp.ravel(inequality(X, u)))

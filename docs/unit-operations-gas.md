@@ -323,7 +323,7 @@ Neglecting convective acceleration costs a relative error of order `(v/c)^2`: 0.
 | `horizon_residual(X, dt, x0 or cyclic=True, ...)` | the residual, for your own NLP | yes |
 | `optimize_horizon(objective, dt, nt, bounds, ratios, ...)` | NLP over all states, boundary flows and compressor ratios (pounce) | - |
 
-In a cyclic horizon the last row precedes the first, so an optimizer cannot win by draining the pipes. Results carry `converged` and the largest residual per step; a demand the pipes cannot deliver has no solution and comes back with `converged=False`.
+In a cyclic horizon the last row precedes the first, so an optimizer cannot win by draining the pipes. Results carry `converged` and the largest residual per step; a demand the pipes cannot deliver has no solution and comes back with `converged=False` (`steady_state`, which returns only the row, issues a `ConvergenceWarning`).
 
 `DynamicGasPipe` is the same pipe as a method-of-lines `DynamicUnit` for `difflow.dynamic` (inlet pressure and outlet demand as inputs). It is stiff: sound crosses a cell in seconds. Use `"diffrax:kvaerno5"`.
 
@@ -455,7 +455,7 @@ print(pipe.composition(res.x, "out")["ethane"])        # the front arriving
 print(pipe.liquid_fraction(res.x, "pipe")[-1])         # no-slip liquid fraction, per cell
 ```
 
-For a network, `feeds={node: composition}` takes mass fractions or a source from the previous section (its wellstream composition). A supply node without a feed is a delivery point.
+For a network, `feeds={node: composition}` takes mass fractions or a source from the previous section (its wellstream composition). A supply node without a feed is a delivery point; `steady_state` raises if it delivers gas.
 
 ### Model
 
@@ -550,6 +550,8 @@ print(sales.sum(), ngl.sum(), cost)                               # kg/s, kg/s, 
 **Model**, in order: the inlet separator drops condensate and water; the amine unit removes `acid_removal` of CO2 and H2S; `fuel` of the methane is burned; the cryogenic section sends a fixed fraction $R_i$ of each component to the NGL product, and the rest is compressed as sales gas.
 
 $$W = n_{sales}\frac{ZRT}{\eta}\frac{\kappa}{\kappa-1}\left[\left(\frac{p_{dis}}{\sigma\,p_{in}}\right)^{(\kappa-1)/\kappa}-1\right] + e_{ref}F, \qquad cost = F\left(c_0 + c_1\frac{F}{F_{cap}}\right) + c_{acid}\,m_{acid} + W\,price$$
+
+Species names are read as in the difflow database (any case). A component lighter than C4 without a default below, such as ethylene, needs an entry in `recoveries`.
 
 **Parameters.** The recoveries are **fixed inputs, not predictions**: they do not respond to load, composition or pressure.
 
