@@ -8,6 +8,41 @@ All notable changes to difflow are recorded here. The format follows
 
 ### Added
 
+- **Transient gas pipes and networks (#554).** New `difflow_gas.transient`: `TransientGasPipe` and
+  `TransientGasNetwork` (staggered finite volumes, implicit Euler, line pack, reversible flow), as a residual over
+  a whole horizon (optionally cyclic, sparse, `solve_horizon`, `optimize_horizon`) and as a differentiable
+  step-by-step `simulate`; `DynamicGasPipe` for the ODE integrators; `IdealGasEOS`, `PapayEOS` or any
+  `rho(p, T)`. The steady limit is the Weymouth pipe to round-off. `gaslib40()` ships GasLib-40 with geometry.
+  Checked against a published step-change benchmark (`tests/reference/gas_transient_check.py`);
+  `examples/85_gas_transient_pipe.ipynb`.
+
+- **Gas well clusters (#555).** `difflow_gas.GasWellCluster`: back-pressure deliverability
+  `s <= C (p_res^2 - p_wh^2)^n` as an inequality (the choke takes up the gap), with a rate cap, a ramp limit, a
+  fixed wellstream composition, and constructors from a well test or field units. It is a control in
+  `TransientGasNetwork.optimize_horizon(sources=...)`, a closure in `s_set`, or a flowsheet unit. New
+  `difflow_gas.solve_network` solves a steady network with any mix of pressure, flow and pressure-dependent
+  boundary nodes. `examples/86_gas_well_deliverability.ipynb`.
+
+- **Associated gas sources (#556).** `difflow_gas.AssociatedGasSource`: a rate that follows an oil production plan
+  (scalar or profile) within a flexibility band; `flex=0` is a fixed nomination. `from_oil_rate` builds the plan
+  from an oil rate and a gas-oil ratio, `mass_fractions` converts a gas analysis.
+  `examples/87_gas_associated_source.ipynb`.
+
+- **Raw gas pipes with composition transport (#557).** `difflow_gas.RawGasPipe` and `RawGasNetwork`: component
+  partial densities carried through the transient network with a smooth upwind split, pressure explicit from
+  Peng-Robinson gas around incompressible condensate and water (`RawGasMixture`), no slip and no flash. With one
+  component they are the dry-gas network to round-off. `stratified_holdup` (Taitel-Dukler) and
+  `beggs_brill_holdup` estimate what slip would change. `examples/88_gas_raw_gas_pipe.ipynb`.
+
+- **Mixing header (#558).** `difflow_gas.MixingHeader`: perfect mixing of component streams from any number of
+  lines, each free to reverse, with composition and gradient continuous through the reversal. Every node of a
+  `RawGasNetwork` is one. `examples/89_gas_mixing_header.ipynb`.
+
+- **Reduced gas plant (#559).** `difflow_gas.ReducedGasPlant`: sales gas, NGL, liquids and cost from a feed, its
+  composition and the pressures, with fixed component recoveries (defaults from a published plant simulation),
+  acid gas removal, fuel, residue compression and load-dependent operating cost. One documented signature,
+  `plant(params, F, xi, p_in, p_dis, price_power)`, so it can be swapped. `examples/90_gas_reduced_plant.ipynb`.
+
 - **A slide deck on the debugger, `presentations/debugger/`** (Marp; `debugger.html` plays the recordings,
   `debugger.pdf` shows their last frames). Step by step, with animated recordings of real `difflow debug`
   sessions (starting, stepping, the tear table, breakpoints, a NaN post mortem, `set tear`, the JSON protocol),

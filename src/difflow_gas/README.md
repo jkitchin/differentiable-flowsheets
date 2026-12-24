@@ -33,6 +33,8 @@ live in the `gaslib` repository alongside their reports.
 | `units/`          | pipes, compressors, valves, control valves, topology units       |
 | `flowsheet`       | `GasNetworkFlowsheet`: signed-flow Anderson solve + damped differentiable solve |
 | `flowsheets`      | `build_network_flowsheet()`: Decomposition -> flowsheet, power helper |
+| `transient`       | finite-volume transient pipes and networks: line pack, reversal, cyclic horizons, horizon optimization |
+| `cases`           | `gaslib40()`: GasLib-40 with pipe geometry                        |
 | `verify`          | full equation-oriented residual checks, bounds, compressor margins |
 
 ## The model
@@ -142,6 +144,12 @@ assert rep.ok   # balances ~1e-9 kg/s, pipe laws ~1e-9 bar^2, ...
 same checker validates solutions from any other method (Pyomo,
 equation-oriented interior-point solvers) for cross-method studies.
 
+## Transients
+
+`TransientGasPipe` / `TransientGasNetwork` add time and line pack to the same
+`GasNetwork` (see `docs/unit-operations-gas.md`, transient section, and
+`examples/85_gas_transient_pipe.ipynb`).
+
 ## Optimization guidance
 
 Two hard-won lessons from the GasLib studies, encoded here as advice
@@ -203,7 +211,11 @@ dW_dr = jax.grad(obj)({"cs_cs1.ratio": 1.3})
 
 Implemented: pipes, resistors, compressor stations (fixed ratio),
 open valves, control valves (parametric drop), short pipes; fixed
-balanced nominations with one slack node; isothermal steady state.
+balanced nominations with one slack node, or any mix of pressure and flow
+boundaries through `solve_network`; isothermal. Sources with a rate decision
+(`GasWellCluster`, `AssociatedGasSource`), transients (`TransientGasNetwork`), raw gas with
+composition and entrained liquid (`RawGasNetwork`), a reduced gas plant
+(`ReducedGasPlant`).
 
 Not yet implemented, in rough order of need:
 
@@ -211,10 +223,9 @@ Not yet implemented, in rough order of need:
   tree and composite chord updates),
 - closed/switchable valves and compressor bypass (discrete states;
   currently a topology edit),
-- free boundary flows / multiple slack nodes (pressure-specified
-  entries),
 - elevation terms in the pipe law, richer friction/compressibility,
-- transients (difflow's `dynamic` machinery is the natural home).
+- AGA-8 / GERG-2008 equations of state and Reynolds-dependent friction in
+  the transient pipes.
 
 ## Testing
 

@@ -19,6 +19,9 @@ differentiable flowsheets*:
   come from the implicit function theorem
 - A mechanical flowsheet builder (:func:`build_network_flowsheet`)
 - Equation-oriented residual verification (:mod:`difflow_gas.verify`)
+- Transient pipes and networks with line pack
+  (:mod:`difflow_gas.transient`): one implicit residual over a horizon,
+  step-by-step simulation, and a method-of-lines dynamic unit
 
 Quick Start:
     >>> import difflow_gas as dg
@@ -179,8 +182,81 @@ from difflow_gas.reconcile import (
     reconciled_values,
 )
 
+# ---------------------------------------------------------------------
+# Transient pipes and networks
+# ---------------------------------------------------------------------
+
+from difflow_gas.transient import (
+    CallableEOS,
+    DynamicGasPipe,
+    IdealGasEOS,
+    PapayEOS,
+    PipeGeometry,
+    TransientGasNetwork,
+    TransientGasPipe,
+    TransientResult,
+)
+from difflow_gas.cases import GasCase, gaslib40
+
+# ---------------------------------------------------------------------
+# Sources with a free rate
+# ---------------------------------------------------------------------
+
+from difflow_gas.plant import (
+    DEFAULT_RECOVERIES,
+    ReducedGasPlant,
+    ReducedGasPlantParams,
+)
+from difflow_gas.raw_gas import (
+    MixingHeader,
+    MixingHeaderParams,
+    RawGasMixture,
+    RawGasNetwork,
+    RawGasPipe,
+    beggs_brill_holdup,
+    stratified_holdup,
+)
+from difflow_gas.sources import (
+    AssociatedGasSource,
+    AssociatedGasSourceParams,
+    GasWellCluster,
+    GasWellClusterParams,
+    mass_fractions,
+    solve_network,
+)
+
 __all__ = [
     "__version__",
+    # transient
+    "TransientGasPipe",
+    "TransientGasNetwork",
+    "TransientResult",
+    "DynamicGasPipe",
+    "PipeGeometry",
+    "IdealGasEOS",
+    "PapayEOS",
+    "CallableEOS",
+    "GasCase",
+    "gaslib40",
+    # processing plant
+    "DEFAULT_RECOVERIES",
+    "ReducedGasPlant",
+    "ReducedGasPlantParams",
+    # raw gas
+    "MixingHeader",
+    "MixingHeaderParams",
+    "RawGasMixture",
+    "RawGasNetwork",
+    "RawGasPipe",
+    "beggs_brill_holdup",
+    "stratified_holdup",
+    # sources
+    "AssociatedGasSource",
+    "AssociatedGasSourceParams",
+    "mass_fractions",
+    "GasWellCluster",
+    "GasWellClusterParams",
+    "solve_network",
     # physics
     "weymouth_beta",
     "isothermal_pipe_beta",
@@ -319,6 +395,12 @@ def register(registry):
          "Node: sum flows, pressure from the first inlet"),
         ("FlowMinus", FlowMinus,
          "Flow difference of two streams (tear bookkeeping)"),
+        ("GasWellCluster", GasWellCluster,
+         "Gas wells: rate limited by back-pressure deliverability"),
+        ("AssociatedGasSource", AssociatedGasSource,
+         "Gas produced with oil: planned rate with a flexibility band"),
+        ("MixingHeader", MixingHeader,
+         "Header: perfect mixing of component streams, each free to reverse"),
     ]:
         registry.register(
             name=name,

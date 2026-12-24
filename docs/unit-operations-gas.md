@@ -2,7 +2,7 @@
 
 ![difflow_gas](../images/plugins/difflow-gas-logo.svg)
 
-This document provides comprehensive documentation for the `difflow_gas` plugin, which models steady-state gas transmission networks as sequential-modular differentiable flowsheets.
+This document provides comprehensive documentation for the `difflow_gas` plugin, which models gas transmission networks: steady state as sequential-modular differentiable flowsheets, and transients as an equation-oriented finite-volume model.
 
 ---
 
@@ -17,6 +17,7 @@ The `difflow_gas` plugin provides:
 - **Unit operations** for both computed and hand-built decompositions
 - **`GasNetworkFlowsheet`**: signed-flow Anderson tear solving plus a damped, jit- and grad-safe fixed-point solve (implicit function theorem gradients)
 - **A mechanical flowsheet builder** (`build_network_flowsheet`)
+- **Transient pipes and networks** with line pack, flow reversal and cyclic horizons (`difflow_gas.transient`)
 - **Equation-oriented residual verification** (`difflow_gas.verify`) usable across solution methods
 
 All operations are fully differentiable using JAX: gradients of any stream quantity with respect to compressor ratios, control valve drops, slack pressure, or pipe coefficients are exact, through the converged tear iteration.
@@ -273,7 +274,314 @@ differentiation.
 
 ---
 
+(gas-transient)=
+## Transient pipes and networks
+
+`difflow_gas.transient` adds time, and with it **line pack**: the gas stored in the pipes, which lets intake and delivery differ for hours. Example: `examples/85_gas_transient_pipe.ipynb`.
+
+```python
+import jax.numpy as jnp
+import difflow_gas as dg
+
+pipe = dg.TransientGasPipe(dg.PipeGeometry(length=50e3, diameter=0.6), dg.PapayEOS(), n_cells=6)
+x0 = pipe.steady(p_in=60e5, m_out=50.0)                      # Pa, kg/s
+res = pipe.run(x0, dt=3600.0, nt=3, p_in=60e5, m_out=jnp.array([50.0, 80.0, -10.0]))
+assert res.converged
+pack = pipe.line_pack(res.x)                                 # kg, one per step
+```
+
+### Model
+
+The isothermal Euler equations without the convective term and without elevation:
+
+$$
+A\,\partial_t\rho + \partial_x m = 0, \qquad
+\frac{1}{A}\,\partial_t m + \partial_x p + \frac{f\,m|m|}{2DA^2\rho} = 0
+$$
+
+on a staggered grid: `nc` cells carry density, `nc + 1` faces carry signed mass flow, the end faces see the node pressures across half a cell. Staggering density and flux is the layout of Gyrya and Zlotnik [[1](#gas-transient-refs)]; they step explicitly, here each step is implicit Euler, so an hourly step is allowed. The three choices that matter:
+
+- `|m|` is `sqrt(m^2 + eps^2)`, so a flow may reverse inside the horizon with finite first and second derivatives.
+- The face density is the mean of its two neighbours; at an end face the node's density is the cell's scaled by the pressure ratio. With a constant compressibility factor the friction terms then telescope, and the steady state **is** the Weymouth law `p1^2 - p2^2 = beta q|q|` for any number of cells (agreement with `GasPipe`: 2e-13 relative).
+- The equation of state is needed only as `p(rho)`.
+
+Neglecting convective acceleration costs a relative error of order `(v/c)^2`: 0.05 % at 8 m/s, about 3 % at 60 m/s.
+
+**Equation of state.** `IdealGasEOS(molar_mass, z)` (constant `z`; use the same `z` as `isothermal_pipe_beta` to match the steady units), `PapayEOS(molar_mass, T_pc, p_pc)`, or any function `rho(p, T)`, which is inverted by Newton's method. Papay's compressibility factor, `z = 1 - 3.52 p_r exp(-2.26 T_r) + 0.274 p_r^2 exp(-1.878 T_r)`, is the usual choice for natural gas up to 150 bar [[2](#gas-transient-refs), [3](#gas-transient-refs)]; being quadratic in pressure it inverts in closed form.
+
+**Friction** is a constant Darcy factor per pipe: `PipeGeometry(friction=...)`, or Nikuradse's fully rough value from `roughness`.
+
+### Networks
+
+`TransientGasNetwork(network, geometry, eos, n_cells)` takes the same `GasNetwork` as the steady solver plus a `PipeGeometry` per pipe. Pipes store gas; compressors, valves, control valves and resistors keep their steady relation at every instant. The nodes named in `supply_kg_s` are the boundary, and each needs either a pressure (`p_set`, bar) or a flow (`s_set`, kg/s, positive into the network), constant or as a profile. `gaslib40()` returns the GasLib-40 network [[4](#gas-transient-refs)] with its geometry.
+
+| call | what it does | differentiable |
+|---|---|---|
+| `steady_state(p_set, s_set, ratios, cv_drops_bar)` | steady row, by growing time steps from rest | yes |
+| `simulate(x0, dt, nt, ...)` | implicit Euler, step by step | yes, in every input |
+| `solve_horizon(dt, nt, ...)` | all steps at once, sparse Newton; **cyclic** if `x0` is not given | no (SciPy LU) |
+| `horizon_residual(X, dt, x0 or cyclic=True, ...)` | the residual, for your own NLP | yes |
+| `optimize_horizon(objective, dt, nt, bounds, ratios, ...)` | NLP over all states, boundary flows and compressor ratios (pounce) | - |
+
+In a cyclic horizon the last row precedes the first, so an optimizer cannot win by draining the pipes. Results carry `converged` and the largest residual per step; a demand the pipes cannot deliver has no solution and comes back with `converged=False` (`steady_state`, which returns only the row, issues a `ConvergenceWarning`).
+
+`DynamicGasPipe` is the same pipe as a method-of-lines `DynamicUnit` for `difflow.dynamic` (inlet pressure and outlet demand as inputs). It is stiff: sound crosses a cell in seconds. Use `"diffrax:kvaerno5"`.
+
+### Verification
+
+Asserted in `tests/reference/gas_transient_check.py`:
+
+- **Step change**, Gyrya and Zlotnik [[1](#gas-transient-refs)], Sec. 5.2: outlet pressure within 0.045 MPa (of 6.5) and inlet flux within 14 kg/m²/s (of 1200) of values read off their Fig. 5, for both their ideal and their non-ideal gas. Their text cuts the flux to a tenth at 30 min; their figure plots a twentieth, which is what was matched.
+- **GasLib-40 stationary state** of the TRR 154 transient data [[5](#gas-transient-refs)]: 7e-7 bar when marched on their 5 km implicit grid. Integrated exactly, single pipes differ from the published pressures by up to 3 bar where the pressure is low: that is the grid error of the published state, and not a target to match.
+- **Time integration**: against `DynamicGasPipe` the implicit Euler error falls tenfold for ten times the steps.
+- **Mass**: line-pack change equals integrated inflow minus outflow to round-off.
+- **Sparsity**: GasLib-40 with 3 cells and 24 steps has 8424 unknowns and 29 424 Jacobian nonzeros, 0.05 % of dense.
+
+### How many cells and steps?
+
+GasLib-40, exits swinging ±10 % over a cyclic day, compressor ratios 1.2, compared at whole hours with 12 cells and 192 steps:
+
+| cells per pipe | steps per day | unknowns | max pressure error (bar) | line-pack swing error |
+|---:|---:|---:|---:|---:|
+| 3 | 24 | 8 424 | 0.39 | -4.4 % |
+| 6 | 24 | 14 040 | 0.39 | -4.4 % |
+| 3 | 48 | 16 848 | 0.18 | -2.1 % |
+| 6 | 48 | 28 080 | 0.17 | -2.1 % |
+
+For daily swings the error is all in the time step; add steps, not cells. Fast events (a valve closing) need cells of about a kilometre and steps of seconds.
+
+(gas-transient-refs)=
+### References
+
+1. V. Gyrya, A. Zlotnik, "An explicit staggered-grid method for numerical simulation of large-scale natural gas pipeline networks", *Applied Mathematical Modelling* 65 (2019) 34-51. [doi:10.1016/j.apm.2018.07.051](https://doi.org/10.1016/j.apm.2018.07.051)
+2. S. Göttlich, M. Schuster, A. Ulke, "On the Existence of Steady States for Blended Gas Flow with Non-Constant Compressibility Factor on Networks" (2026), Eq. (1.5). [arXiv:2602.08481](https://arxiv.org/abs/2602.08481)
+3. P. Domschke, B. Hiller, J. Lang, C. Tischendorf, "Modellierung von Gasnetzwerken: Eine Übersicht", TU Darmstadt preprint 2717 (2017), Eq. (7) and the 150 bar limit. [PDF](https://www.mathematik.tu-darmstadt.de/media/mathematik/forschung/preprint/preprints/2717.pdf)
+4. M. Schmidt et al., "GasLib -- A Library of Gas Network Instances", *Data* 2(4):40 (2017). [doi:10.3390/data2040040](https://doi.org/10.3390/data2040040)
+5. D. Gabriel, R. Krug, "A Transient Data Extension to the GasLib" (2022). [TRR 154](https://www.trr154.fau.de/transient-data/)
+
+---
+
+(gas-sources)=
+## Sources: wells and producers
+
+A source whose rate is a *decision*, limited by physics or by a contract, instead of a fixed nomination. Every source works three ways:
+
+| Use | How |
+|---|---|
+| control in a transient optimization | `optimize_horizon(..., sources={node: source})`: applies its bounds and constraints |
+| boundary flow in a simulation or a steady network | `s_set={node: well.open_flow}` (the rate follows the line pressure), `s_set={node: associated.rate()}` (the plan) |
+| flowsheet unit | call it on a stream that carries the line pressure |
+
+`solve_network(network, p_set, s_set)` solves a steady `GasNetwork` with **any** mix of pressure- and flow-specified boundary nodes, which the sequential flowsheet (one slack node, fixed nominations) cannot. It is differentiable in every value.
+
+```python
+import difflow_gas as dg
+
+wells = dg.GasWellCluster(p_res=120e5, C=6.0e-11, n=0.85, s_max=80.0,
+                          composition={"gas": 0.95, "condensate": 0.03, "water": 0.02})
+net = dg.GasNetwork({"line": ("field", "plant", "pipe")}, {"line": 2.0e9},
+                    {"field": 1.0, "plant": -1.0})
+r = dg.solve_network(net, p_set={"plant": 50.0}, s_set={"field": wells.open_flow})
+print(r["s"]["field"], wells.component_flows(r["s"]["field"]))
+```
+
+(gas-op-gaswellcluster)=
+### GasWellCluster
+
+Back-pressure deliverability of a group of wells, after Rawlins and Schellhardt [[1](#gas-source-refs)]:
+
+$$s \le C\,(p_{res}^2 - p_{wh}^2)^n, \qquad 0 \le s \le s_{max}, \qquad \left|\frac{ds}{dt}\right| \le r_{max}\ \text{(optional)}$$
+
+An inequality, because the wells can be choked: the gap between available and actual rate is the choke. `deliverability`, `max_rate` and `open_flow` give the right-hand side; `gap_bar2` gives the same limit as $p_{res}^2 - p_{wh}^2 - (s/C)^{1/n} \ge 0$, whose slope stays finite at zero rate and at shut-in, for optimizers. Example: `examples/86_gas_well_deliverability.ipynb`.
+
+**Parameters.** They are specific to the wells; there are no defaults to borrow. `from_test(p_res, p_wh, rates)` fits `C` and `n` to a deliverability test, `from_field_units` takes `C` in MMscf/d/psia²ⁿ. The exponent runs from 1 (Darcy flow in the formation) to 0.5 (fully turbulent flow) [[2](#gas-source-refs)]; values outside raise.
+
+**Limits**, all from [[2](#gas-source-refs)]:
+
+- `C` and `n` hold in the range of rates tested. In its Example 3-1 the equation extrapolates to an absolute open flow of 44.0 MMscf/d, where the more rigorous laminar-inertial-turbulent analysis of the same test gives 37.8.
+- The wellbore is lumped into `C`, so `p_wh` is a wellhead pressure and `C` must come from a wellhead test. That relation depends on tubing and reservoir pressure, and is not constant over the life of a well (Sec. 6).
+- `p_res` is constant: days to months, not depletion. To plan years, update it between runs; `jax.grad` with respect to `p_res` and `C` gives the value of doing so.
+
+Verified in `tests/reference/gas_sources_check.py`: the published open flow and exponent of Example 3-1, the closed form for `n = 1`, the same rate from the steady and transient networks, and gradients of the optimal rate in `p_res` and `C` against central differences.
+
+(gas-op-associatedgassource)=
+### AssociatedGasSource
+
+Gas produced by wells that predominantly produce oil [[3](#gas-source-refs)]. It comes because the oil does, so its rate follows the oil plan, not the line pressure, with a flexibility band $\phi$ (`flex`):
+
+$$s_{plan}(t)\,(1-\phi) \le s(t) \le s_{plan}(t)\,(1+\phi)$$
+
+`plan` is a scalar or one value per time step. `flex=0` is a fixed nomination, and gives the same state. The band is per time step: hold the total to the plan with `inequality=` in `optimize_horizon` if gas withheld would mean oil withheld. Example: `examples/87_gas_associated_source.ipynb`.
+
+**Plan from the oil rate.** `AssociatedGasSource.from_oil_rate(oil_bbl_d, gor_scf_bbl, molar_mass)` multiplies the oil rate by the gas-oil ratio, converted at 14.73 psia and 60 °F, and divides by the gas fraction if the composition includes carried-over liquid.
+
+**Parameters.** Use the field's own gas-oil ratio and gas analysis; `mass_fractions` converts an analysis in mole percent. Published numbers for orientation:
+
+| | Value | Source |
+|---|---|---|
+| gas-oil ratio, Permian average | 3,628 cf/bbl (2021), nearly 4,200 (2025) | [[4](#gas-source-refs)] |
+| largest ratio still counted as an oil well by EIA | 6,000 cf/bbl | [[3](#gas-source-refs)] |
+| rich gas, Stomping Horse (Bakken), plant inlet | methane 62.7 %, ethane 21.4 %, propane 11.4 %, C4+ 1.2 %, CO2 0.9 % | [[5](#gas-source-refs)] |
+
+The gas-oil ratio rises as reservoir pressure falls [[4](#gas-source-refs)], and composition moves with it; both are constant here within a run.
+
+(gas-source-refs)=
+### References
+
+1. E. L. Rawlins, M. A. Schellhardt, *Back-Pressure Data on Natural-Gas Wells and Their Application to Production Practices*, U.S. Bureau of Mines Monograph 7 (1935). [doi:10.55274/r0010239](https://doi.org/10.55274/r0010239)
+2. Energy Resources Conservation Board, *Theory and Practice of the Testing of Gas Wells*, 3rd ed. (1975), now AER Directive 034, Ch. 3 and 6. [PDF](https://static.aer.ca/prd/documents/directives/Directive034-1975.pdf)
+3. U.S. Energy Information Administration, *Today in Energy*, 6 December 2023. [Article 61043](https://www.eia.gov/todayinenergy/detail.php?id=61043)
+4. U.S. Energy Information Administration, *Today in Energy* (2026), using the Short-Term Energy Outlook of May 2026. [Article 67785](https://www.eia.gov/todayinenergy/detail.php?id=67785)
+5. J. Sorensen, "Bakken Rich Gas EOR Project", Energy & Environmental Research Center, DOE/NETL project review meeting, August 2018. [PDF](https://www.netl.doe.gov/sites/default/files/netl-file/J-Sorenson-Bakken.pdf)
+
+---
+
+(gas-raw)=
+## Raw gas: composition and a little liquid
+
+`difflow_gas.raw_gas` extends the transient network to raw gas from the field: a mixture whose composition follows whichever wells produce, with some condensate and water. `RawGasPipe` and `RawGasNetwork` have the interface of `TransientGasPipe` and `TransientGasNetwork`, and with one component and no liquid they reproduce them to round-off. Example: `examples/88_gas_raw_gas_pipe.ipynb`.
+
+```python
+import difflow_gas as dg
+
+mix = dg.RawGasMixture(["methane", "ethane", "propane"], {"condensate": 720.0, "water": 1000.0})
+lean = {"methane": 0.85, "ethane": 0.09, "propane": 0.03, "condensate": 0.02, "water": 0.01}
+rich = {"methane": 0.62, "ethane": 0.22, "propane": 0.13, "condensate": 0.02, "water": 0.01}
+
+pipe = dg.RawGasPipe(dg.PipeGeometry(50e3, 0.6), mix, lean, n_cells=10)
+x0 = pipe.steady(p_in=60e5, m_out=50.0)
+res = pipe.with_feeds({"in": rich}).run(x0, dt=1800.0, nt=12, p_in=60e5, m_out=50.0)
+print(pipe.composition(res.x, "out")["ethane"])        # the front arriving
+print(pipe.liquid_fraction(res.x, "pipe")[-1])         # no-slip liquid fraction, per cell
+```
+
+For a network, `feeds={node: composition}` takes mass fractions or a source from the previous section (its wellstream composition). A supply node without a feed is a delivery point; `steady_state` raises if it delivers gas.
+
+### Model
+
+The state of a cell is the partial density $r_i$ of each component (kg per m³ of pipe):
+
+$$V\frac{dr_{k,i}}{dt} = F_{k-1/2,i} - F_{k+1/2,i}, \qquad F_i = m^+ w_i^{left} + m^- w_i^{right}, \qquad m^+ = \tfrac12\left(m + \sqrt{m^2+\epsilon^2}\right),\; m^- = m - m^+$$
+
+The smooth split upwinds the composition and stays differentiable when a flow reverses. Partial densities as transported variables on a staggered grid follow Brodskyi, Gyrya and Zlotnik [[1](#gas-raw-refs)]; their scheme is explicit and second order, this one is implicit and first order, so that hourly steps are possible.
+
+**Pressure** is an explicit function of the partial densities. Liquid components take up their own volume at constant density, $\alpha_L = \sum_{L} r_i/\rho_{L,i}$, and the gas fills the rest as a Peng-Robinson fluid [[2](#gas-raw-refs)] of molar volume $v = (1-\alpha_L)/\sum_G (r_i/M_i)$, with difflow's cubic equation of state and critical constants. Interaction parameters default to zero; pass `k_ij=` to set them. For a rich gas at 300 K the density is 2 to 4 % above GERG-2008 [[3](#gas-raw-refs)] between 40 and 80 bar (values from CoolProp).
+
+**Momentum** is the dry-gas balance with the density of the mixture. **Nodes** mix perfectly, see [MixingHeader](#gas-op-mixingheader).
+
+(gas-raw-limits)=
+### What is left out, and when it matters
+
+Gas and liquid move at **one velocity** and never exchange mass. `liquid_fraction` therefore reports the *no-slip* liquid volume fraction $\lambda$. In a real line the liquid runs slower and fills more of the pipe. `stratified_holdup` solves the stratified-flow momentum balances of Taitel and Dukler [[4](#gas-raw-refs)]; `beggs_brill_holdup` is the 1973 correlation [[5](#gas-raw-refs)]. For a 0.6 m line at 5 m/s, 720 and 55 kg/m³:
+
+| no-slip $\lambda$ | stratified holdup | Beggs-Brill holdup | pressure gradient of this model against stratified flow |
+|---|---|---|---|
+| 0.1 % | 0.6 % (6.2 times $\lambda$) | 3.1 % | -0.6 % |
+| 1.0 % | 5.0 % (4.8 times) | 9.4 % | -2.4 % |
+| 1.9 % | 8.4 % (4.3 times) | 12.8 % | -3.1 % |
+
+- **Use the model** for pressures, flows and component deliveries up to a no-slip fraction of 1 to 2 %, where it costs about 3 % in pressure gradient.
+- **Do not use it** for liquid inventory, slug catchers, pigging, or the arrival time of liquid: holdup is low by a factor of 4 to 6.
+- **Lines are horizontal.** In tests on wet-gas lines a fraction of a degree of slope raised the holdup up to a hundredfold at low rates [[6](#gas-raw-refs)].
+- Prefer `stratified_holdup` of the two estimates, and trust neither closely. The same tests found correlations such as Beggs-Brill unsuitable for wet gas and the best mechanistic models off by up to 40 % [[6](#gas-raw-refs)]; earlier measurements reached a similar verdict for low holdups [[7](#gas-raw-refs)].
+
+Next steps, not implemented: slip in the transport itself (a drift-flux or two-fluid model), phase change (retrograde condensation, water drop-out), and hydrates.
+
+**Numerical dispersion.** A composition front moves at the flow velocity but spreads by about $D = u\,\Delta x/2 + u^2\,\Delta t/2$. With 10 cells and hourly steps a sharp front arrives smeared over hours. Component totals are exact on any grid.
+
+Verified in `tests/reference/raw_gas_check.py`: identity with the dry network for one component; every component conserved to 1e-15 in a closed loop; a tagged gas arriving after its residence time (within 1 %) with the width the dispersion formula gives; holdup against an independent solution of Taitel and Dukler's dimensionless equation; gradients through a flow reversal; the header against hand calculations, inside a network and through a reversal.
+
+(gas-op-mixingheader)=
+### MixingHeader
+
+Perfect mixing where several lines meet, each free to reverse. With flows $m_a$ signed positive into the header and $w_a$ the composition at the far side of line $a$,
+
+$$\sum_a \left(m_a^+ w_{a,i} + m_a^- w_i\right) = 0, \qquad \sum_i w_i = 1,$$
+
+one balance per component except the last, which closes the sum. Splitting each flow into a positive and a negative part so that only inflows carry their own composition is the standard continuous formulation of mixing in gas networks [[8](#gas-raw-refs)]; there the split is a complementarity constraint for an optimizer, here it is the smooth split of the pipes, so composition and gradient are continuous through a reversal. Every node of a `RawGasNetwork` is such a header: read it with `network.composition(x, node)`.
+
+As a flowsheet unit it takes streams of component mass flows, all negative for a line drawing gas out, and returns the net flow at the mixed composition; `mix(flows, compositions)` works on arrays. No holdup, one pressure, and an outgoing line takes condensate and water in the same proportion as gas, which a real tee does not do. Example: `examples/89_gas_mixing_header.ipynb`, with a CO2 limit at the plant.
+
+(gas-raw-refs)=
+### References
+
+1. Y. Brodskyi, V. Gyrya, A. Zlotnik, "Simulation of Gas Mixture Dynamics in a Pipeline Network using Explicit Staggered-Grid Discretization" (2024). [arXiv:2404.04451](https://arxiv.org/abs/2404.04451)
+2. D.-Y. Peng, D. B. Robinson, "A New Two-Constant Equation of State", *Industrial & Engineering Chemistry Fundamentals* 15 (1976) 59-64. [doi:10.1021/i160057a011](https://doi.org/10.1021/i160057a011)
+3. O. Kunz, W. Wagner, "The GERG-2008 Wide-Range Equation of State for Natural Gases and Other Mixtures: An Expansion of GERG-2004", *Journal of Chemical & Engineering Data* 57 (2012) 3032-3091. [doi:10.1021/je300655b](https://doi.org/10.1021/je300655b)
+4. Y. Taitel, A. E. Dukler, "A model for predicting flow regime transitions in horizontal and near horizontal gas-liquid flow", *AIChE Journal* 22 (1976) 47-55. [doi:10.1002/aic.690220105](https://doi.org/10.1002/aic.690220105)
+5. H. D. Beggs, J. P. Brill, "A Study of Two-Phase Flow in Inclined Pipes", *Journal of Petroleum Technology* 25 (1973) 607-617. [doi:10.2118/4007-PA](https://doi.org/10.2118/4007-PA)
+6. R. H. Shea, J. Rasmussen, P. Hedne, D. Malnes, "Holdup predictions for wet-gas pipelines compared", *Oil & Gas Journal*, 19 May 1997. [Article](https://www.ogj.com/home/article/17241860/holdup-predictions-for-wet-gas-pipelines-compared)
+7. K. Minami, J. P. Brill, "Liquid Holdup in Wet-Gas Pipelines", *SPE Production Engineering* 2 (1987) 36-44. [doi:10.2118/14535-PA](https://doi.org/10.2118/14535-PA)
+8. G. Kim, C. Lourenco, D. Skipper, L. Xu, "Improved Mixing and Pressure Loss Formulations for Gas Network Optimization" (2025), Sec. 3. [arXiv:2501.11608](https://arxiv.org/abs/2501.11608)
+
+---
+
+(gas-op-reducedgasplant)=
+## ReducedGasPlant: what the plant makes of the gas
+
+A reduced-order gas processing plant for the end of a network, cheap enough to sit inside an optimization and differentiable in feed, composition, pressures, prices and its own parameters. It is a library function, not a palette unit. Example: `examples/90_gas_reduced_plant.ipynb`.
+
+```python
+import jax.numpy as jnp
+import difflow_gas as dg
+
+plant = dg.ReducedGasPlant(["methane", "ethane", "propane", "carbon_dioxide", "water"],
+                           capacity=100.0, c0=6.0, c1=4.0, acid_gas_cost=30.0)
+xi = jnp.array([0.78, 0.11, 0.06, 0.04, 0.01])                     # mass fractions
+sales, ngl, liquids, cost = plant(plant.params, 80.0, xi, 50e5, 70e5, 60.0)
+print(sales.sum(), ngl.sum(), cost)                               # kg/s, kg/s, USD/h
+```
+
+**The interface** is one function, and anything with the same signature can take its place (a surrogate, a rigorous flowsheet, a contract formula):
+
+`plant(params, F, xi, p_in, p_dis, price_power) -> (sales, ngl, liquids, cost)`
+
+| | |
+|---|---|
+| `params` | `ReducedGasPlantParams`, or a dict with the same keys |
+| `F`, `xi` | feed (kg/s) and its mass fractions, in the plant's species order |
+| `p_in`, `p_dis` | inlet and sales gas pressure (Pa) |
+| `price_power` | electricity (USD/MWh) |
+| `sales`, `ngl`, `liquids` | component flows (kg/s, arrays) |
+| `cost` | USD/h |
+
+`detail(...)` takes the same arguments and also returns the acid gas and the fuel, which close the balance, the power and the parts of the cost.
+
+**Model**, in order: the inlet separator drops condensate and water; the amine unit removes `acid_removal` of CO2 and H2S; `fuel` of the methane is burned; the cryogenic section sends a fixed fraction $R_i$ of each component to the NGL product, and the rest is compressed as sales gas.
+
+$$W = n_{sales}\frac{ZRT}{\eta}\frac{\kappa}{\kappa-1}\left[\left(\frac{p_{dis}}{\sigma\,p_{in}}\right)^{(\kappa-1)/\kappa}-1\right] + e_{ref}F, \qquad cost = F\left(c_0 + c_1\frac{F}{F_{cap}}\right) + c_{acid}\,m_{acid} + W\,price$$
+
+Species names are read as in the difflow database (any case). A component lighter than C4 without a default below, such as ethylene, needs an entry in `recoveries`.
+
+**Parameters.** The recoveries are **fixed inputs, not predictions**: they do not respond to load, composition or pressure.
+
+| | Default | Source |
+|---|---|---|
+| recovery to NGL: methane, ethane, propane, C4+ | 0.25 %, 87.33 %, 99.36 %, 99.99 % | simulated turboexpander plant, 970 psia feed, US 8,919,148 B2 [[1](#gas-plant-refs)], Table III (methane from its flows) |
+| `suction_ratio` $\sigma$ | 0.476 | fitted to that table's residue compression, 38,663 kW for 54,222 kmol/h, with $\eta$ = 0.75 |
+| `refrigeration` $e_{ref}$ | 9.2 kWh per tonne of feed | same table: 12,419 kW, C4+ taken as butane. A lean feed needs less |
+| `fuel` | 1.8 % of the methane | U.S. average 2024: 484 Bcf of plant fuel [[2](#gas-plant-refs)] for 26,976 Bcf processed [[3](#gas-plant-refs)] |
+| `eta`, `kappa`, `z`, `T` | 0.75, 1.27, 0.9, 300 K | engineering assumptions |
+| `c0`, `c1`, `acid_gas_cost`, `capacity` | none, must be given | plant-specific |
+
+- **Recoveries depend on the design.** The same patent simulates two older designs on the same feed: 84.2 % and 85.1 % ethane, 98.6 % and 99.2 % propane.
+- **`suction_ratio` is not a detail.** An expander plant lets the gas down to its column (about 450 psia there) and compresses it again, so compression from inlet to discharge pressure alone would give 5 % of the published power. `suction_ratio=1` gives that simple form, for a plant without an expander.
+- **Acid gas.** `acid_gas_cost` covers removal. Compressing and drying the CO2 afterwards for storage or enhanced oil recovery is extra: 16 USD per tonne in a U.S. Department of Energy estimate for a 330 MMscf/d plant [[4](#gas-plant-refs)].
+- **Do not count energy twice.** The defaults assume bought power and count all fuel as heat. If the residue compressors burn plant gas, raise `fuel` and call with `price_power=0`.
+
+Verified in `tests/reference/gas_plant_check.py`: products and power of the patent's Table III, and the power of its Table I with the same `suction_ratio` (0.1 %); balance to round-off; gradients with respect to feed, composition and discharge pressure against central differences.
+
+(gas-plant-refs)=
+### References
+
+1. J. D. Wilkinson, J. T. Lynch, H. M. Hudson, K. T. Cuellar, T. L. Martinez, "Hydrocarbon Gas Processing", US Patent 8,919,148 B2 (2014), Tables I to III. [Google Patents](https://patents.google.com/patent/US8919148B2/en)
+2. U.S. Energy Information Administration, *U.S. Natural Gas Plant Fuel Consumption*. [Series NA1850](https://www.eia.gov/dnav/ng/hist/na1850_nus_2a.htm)
+3. U.S. Energy Information Administration, *Natural Gas Plant Processing*. [Table](https://www.eia.gov/dnav/ng/ng_prod_pp_a_epg0_ygp_mmcf_a.htm)
+4. S. Hughes, A. Zoelle, "Cost of Capturing CO2 from Industrial Sources", DOE/NETL-2023/3907 (2023), Sec. 5.4. [OSTI 2007619](https://www.osti.gov/biblio/2007619)
+
+---
+
 (gas-limitations)=
 ## Scope and roadmap
 
-Implemented: the six arc kinds above, fixed balanced nominations, one slack node, isothermal steady state. Not yet: parallel arcs, closed/switchable valves (currently a topology edit), pressure-specified entries / multiple slacks, elevation terms, transients. See the package README for the ordered roadmap.
+Implemented: the six arc kinds above, isothermal; steady state (sequential with one slack node and fixed nominations, or `solve_network` with any boundary mix and pressure-dependent sources), and transient pipes and networks (same arc kinds), with composition and entrained liquid through `RawGasNetwork`. Not yet: slip between gas and liquid, phase change, parallel arcs, closed/switchable valves (currently a topology edit), elevation terms, AGA-8 or GERG equations of state, compressor maps. See the package README for the ordered roadmap.

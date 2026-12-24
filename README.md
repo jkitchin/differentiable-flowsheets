@@ -25,7 +25,7 @@ A JAX-based framework for building and optimizing chemical process flowsheets wi
 - **Modular Design**: Unit operations can be composed into complex flowsheets with recycle streams
 - **Technoeconomic Analysis**: Comprehensive TEA module with equipment costs, operating costs, and profitability metrics (NPV, IRR, MSP)
 - **Bio Manufacturing**: Specialized unit operations for biopharmaceutical processes (bioreactors, chromatography, filtration)
-- **Gas Networks**: Steady-state gas transmission networks with a topology-computed sequential decomposition and differentiable tear solving
+- **Gas Networks**: Steady-state and transient (line pack) gas transmission networks with a topology-computed sequential decomposition and differentiable tear solving
 - **Flowsheets Without Code**: A machine-readable catalog of every unit, JSON round trip, Python code generation, and parameter sweeps with exact gradients (a browser editor comes with the difflow book)
 - **Agent Tools (MCP)**: `difflow mcp` serves difflow to AI agents over the Model Context Protocol: build, solve, diagnose and converge flowsheets, step through a solve with the debugger, and run sensitivity, optimization, uncertainty and cost studies from plain-language requests
 - **Flowsheet Debugger**: `difflow debug plant.py` pauses a solve unit by unit and tear iteration by tear iteration, with breakpoints on a unit, a condition or the first NaN; record a solve and replay it with a different tear guess
@@ -455,8 +455,11 @@ uf = Ultrafiltration(UltrafiltrationParams(
 
 ## Gas Transmission Networks
 
-The `difflow_gas` plugin models steady-state gas transmission networks
-as sequential-modular differentiable flowsheets. The sequential
+The `difflow_gas` plugin models gas networks: steady-state transmission
+networks as sequential-modular differentiable flowsheets, transients with
+line pack (`TransientGasNetwork`), raw gas with composition and entrained
+liquid (`RawGasNetwork`), wells and associated gas as sources, and a
+reduced processing plant. For the steady networks, the sequential
 decomposition of a meshed network (spanning tree, tear set, balance
 schedule) is computed from the topology, so multi-loop networks need
 no hand derivation:
