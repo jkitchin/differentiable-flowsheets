@@ -38,6 +38,11 @@ All notable changes to difflow are recorded here. The format follows
   lines, each free to reverse, with composition and gradient continuous through the reversal. Every node of a
   `RawGasNetwork` is one. `examples/89_gas_mixing_header.ipynb`.
 
+- **Reduced gas plant (#559).** `difflow_gas.ReducedGasPlant`: sales gas, NGL, liquids and cost from a feed, its
+  composition and the pressures, with fixed component recoveries (defaults from a published plant simulation),
+  acid gas removal, fuel, residue compression and load-dependent operating cost. One documented signature,
+  `plant(params, F, xi, p_in, p_dis, price_power)`, so it can be swapped. `examples/90_gas_reduced_plant.ipynb`.
+
 - **A slide deck on the debugger, `presentations/debugger/`** (Marp; `debugger.html` plays the recordings,
   `debugger.pdf` shows their last frames). Step by step, with animated recordings of real `difflow debug`
   sessions (starting, stepping, the tear table, breakpoints, a NaN post mortem, `set tear`, the JSON protocol),

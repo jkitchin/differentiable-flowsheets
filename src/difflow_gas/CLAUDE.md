@@ -28,3 +28,6 @@ the root CLAUDE.md, which keeps only what every session needs).
   closure) and cells hold partial densities. With one component it must stay equation-for-equation the parent. Boundary flows use
   `_split_supply` (no exchange at zero flow), interior ones `split_flow` (eps/2 exchange, keeps compositions defined at rest).
   Benchmarks: `tests/reference/raw_gas_check.py`.
+- Plant (`plant.py`): `ReducedGasPlant` is a library function with a fixed signature (any replacement must match it), deliberately
+  NOT a palette op. Its defaults are one patent's simulation; `suction_ratio` was fitted to that power, see
+  `tests/reference/gas_plant_check.py`. Costs have no defaults on purpose.

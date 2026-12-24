@@ -202,6 +202,11 @@ from difflow_gas.cases import GasCase, gaslib40
 # Sources with a free rate
 # ---------------------------------------------------------------------
 
+from difflow_gas.plant import (
+    DEFAULT_RECOVERIES,
+    ReducedGasPlant,
+    ReducedGasPlantParams,
+)
 from difflow_gas.raw_gas import (
     MixingHeader,
     RawGasMixture,
@@ -232,6 +237,10 @@ __all__ = [
     "CallableEOS",
     "GasCase",
     "gaslib40",
+    # processing plant
+    "DEFAULT_RECOVERIES",
+    "ReducedGasPlant",
+    "ReducedGasPlantParams",
     # raw gas
     "MixingHeader",
     "RawGasMixture",

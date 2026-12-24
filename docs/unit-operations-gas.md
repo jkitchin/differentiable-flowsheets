@@ -516,6 +516,69 @@ As a flowsheet unit it takes streams of component mass flows, all negative for a
 
 ---
 
+(gas-op-reducedgasplant)=
+## ReducedGasPlant: what the plant makes of the gas
+
+A reduced-order gas processing plant for the end of a network, cheap enough to sit inside an optimization and differentiable in feed, composition, pressures, prices and its own parameters. It is a library function, not a palette unit. Example: `examples/90_gas_reduced_plant.ipynb`.
+
+```python
+import jax.numpy as jnp
+import difflow_gas as dg
+
+plant = dg.ReducedGasPlant(["methane", "ethane", "propane", "carbon_dioxide", "water"],
+                           capacity=100.0, c0=6.0, c1=4.0, acid_gas_cost=30.0)
+xi = jnp.array([0.78, 0.11, 0.06, 0.04, 0.01])                     # mass fractions
+sales, ngl, liquids, cost = plant(plant.params, 80.0, xi, 50e5, 70e5, 60.0)
+print(sales.sum(), ngl.sum(), cost)                               # kg/s, kg/s, USD/h
+```
+
+**The interface** is one function, and anything with the same signature can take its place (a surrogate, a rigorous flowsheet, a contract formula):
+
+`plant(params, F, xi, p_in, p_dis, price_power) -> (sales, ngl, liquids, cost)`
+
+| | |
+|---|---|
+| `params` | `ReducedGasPlantParams`, or a dict with the same keys |
+| `F`, `xi` | feed (kg/s) and its mass fractions, in the plant's species order |
+| `p_in`, `p_dis` | inlet and sales gas pressure (Pa) |
+| `price_power` | electricity (USD/MWh) |
+| `sales`, `ngl`, `liquids` | component flows (kg/s, arrays) |
+| `cost` | USD/h |
+
+`detail(...)` takes the same arguments and also returns the acid gas and the fuel, which close the balance, the power and the parts of the cost.
+
+**Model**, in order: the inlet separator drops condensate and water; the amine unit removes `acid_removal` of CO2 and H2S; `fuel` of the methane is burned; the cryogenic section sends a fixed fraction $R_i$ of each component to the NGL product, and the rest is compressed as sales gas.
+
+$$W = n_{sales}\frac{ZRT}{\eta}\frac{\kappa}{\kappa-1}\left[\left(\frac{p_{dis}}{\sigma\,p_{in}}\right)^{(\kappa-1)/\kappa}-1\right] + e_{ref}F, \qquad cost = F\left(c_0 + c_1\frac{F}{F_{cap}}\right) + c_{acid}\,m_{acid} + W\,price$$
+
+**Parameters.** The recoveries are **fixed inputs, not predictions**: they do not respond to load, composition or pressure.
+
+| | Default | Source |
+|---|---|---|
+| recovery to NGL: methane, ethane, propane, C4+ | 0.25 %, 87.33 %, 99.36 %, 99.99 % | simulated turboexpander plant, 970 psia feed, US 8,919,148 B2 [[1](#gas-plant-refs)], Table III (methane from its flows) |
+| `suction_ratio` $\sigma$ | 0.476 | fitted to that table's residue compression, 38,663 kW for 54,222 kmol/h, with $\eta$ = 0.75 |
+| `refrigeration` $e_{ref}$ | 9.2 kWh per tonne of feed | same table: 12,419 kW, C4+ taken as butane. A lean feed needs less |
+| `fuel` | 1.8 % of the methane | U.S. average 2024: 484 Bcf of plant fuel [[2](#gas-plant-refs)] for 26,976 Bcf processed [[3](#gas-plant-refs)] |
+| `eta`, `kappa`, `z`, `T` | 0.75, 1.27, 0.9, 300 K | engineering assumptions |
+| `c0`, `c1`, `acid_gas_cost`, `capacity` | none, must be given | plant-specific |
+
+- **Recoveries depend on the design.** The same patent simulates two older designs on the same feed: 84.2 % and 85.1 % ethane, 98.6 % and 99.2 % propane.
+- **`suction_ratio` is not a detail.** An expander plant lets the gas down to its column (about 450 psia there) and compresses it again, so compression from inlet to discharge pressure alone would give 5 % of the published power. `suction_ratio=1` gives that simple form, for a plant without an expander.
+- **Acid gas.** `acid_gas_cost` covers removal. Compressing and drying the CO2 afterwards for storage or enhanced oil recovery is extra: 16 USD per tonne in a U.S. Department of Energy estimate for a 330 MMscf/d plant [[4](#gas-plant-refs)].
+- **Do not count energy twice.** The defaults assume bought power and count all fuel as heat. If the residue compressors burn plant gas, raise `fuel` and call with `price_power=0`.
+
+Verified in `tests/reference/gas_plant_check.py`: products and power of the patent's Table III, and the power of its Table I with the same `suction_ratio` (0.1 %); balance to round-off; gradients with respect to feed, composition and discharge pressure against central differences.
+
+(gas-plant-refs)=
+### References
+
+1. J. D. Wilkinson, J. T. Lynch, H. M. Hudson, K. T. Cuellar, T. L. Martinez, "Hydrocarbon Gas Processing", US Patent 8,919,148 B2 (2014), Tables I to III. [Google Patents](https://patents.google.com/patent/US8919148B2/en)
+2. U.S. Energy Information Administration, *U.S. Natural Gas Plant Fuel Consumption*. [Series NA1850](https://www.eia.gov/dnav/ng/hist/na1850_nus_2a.htm)
+3. U.S. Energy Information Administration, *Natural Gas Plant Processing*. [Table](https://www.eia.gov/dnav/ng/ng_prod_pp_a_epg0_ygp_mmcf_a.htm)
+4. S. Hughes, A. Zoelle, "Cost of Capturing CO2 from Industrial Sources", DOE/NETL-2023/3907 (2023), Sec. 5.4. [OSTI 2007619](https://www.osti.gov/biblio/2007619)
+
+---
+
 (gas-limitations)=
 ## Scope and roadmap
 

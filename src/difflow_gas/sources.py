@@ -47,7 +47,6 @@ from difflow_gas.network import GasNetwork
 from difflow_gas.physics import (
     BAR_TO_PA,
     EPS_FLOW,
-    PIPELINE_BASE_P_PA,
     R_UNIVERSAL,
 )
 from difflow_gas.residuals import gas_state_layout, network_residuals

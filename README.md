@@ -455,8 +455,11 @@ uf = Ultrafiltration(UltrafiltrationParams(
 
 ## Gas Transmission Networks
 
-The `difflow_gas` plugin models steady-state gas transmission networks
-as sequential-modular differentiable flowsheets. The sequential
+The `difflow_gas` plugin models gas networks: steady-state transmission
+networks as sequential-modular differentiable flowsheets, transients with
+line pack (`TransientGasNetwork`), raw gas with composition and entrained
+liquid (`RawGasNetwork`), wells and associated gas as sources, and a
+reduced processing plant. For the steady networks, the sequential
 decomposition of a meshed network (spanning tree, tear set, balance
 schedule) is computed from the topology, so multi-loop networks need
 no hand derivation:
