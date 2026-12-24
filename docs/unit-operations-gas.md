@@ -436,7 +436,75 @@ The gas-oil ratio rises as reservoir pressure falls [[4](#gas-source-refs)], and
 
 ---
 
+(gas-raw)=
+## Raw gas: composition and a little liquid
+
+`difflow_gas.raw_gas` extends the transient network to raw gas from the field: a mixture whose composition follows whichever wells produce, with some condensate and water. `RawGasPipe` and `RawGasNetwork` have the interface of `TransientGasPipe` and `TransientGasNetwork`, and with one component and no liquid they reproduce them to round-off. Example: `examples/88_gas_raw_gas_pipe.ipynb`.
+
+```python
+import difflow_gas as dg
+
+mix = dg.RawGasMixture(["methane", "ethane", "propane"], {"condensate": 720.0, "water": 1000.0})
+lean = {"methane": 0.85, "ethane": 0.09, "propane": 0.03, "condensate": 0.02, "water": 0.01}
+rich = {"methane": 0.62, "ethane": 0.22, "propane": 0.13, "condensate": 0.02, "water": 0.01}
+
+pipe = dg.RawGasPipe(dg.PipeGeometry(50e3, 0.6), mix, lean, n_cells=10)
+x0 = pipe.steady(p_in=60e5, m_out=50.0)
+res = pipe.with_feeds({"in": rich}).run(x0, dt=1800.0, nt=12, p_in=60e5, m_out=50.0)
+print(pipe.composition(res.x, "out")["ethane"])        # the front arriving
+print(pipe.liquid_fraction(res.x, "pipe")[-1])         # no-slip liquid fraction, per cell
+```
+
+For a network, `feeds={node: composition}` takes mass fractions or a source from the previous section (its wellstream composition). A supply node without a feed is a delivery point.
+
+### Model
+
+The state of a cell is the partial density $r_i$ of each component (kg per m³ of pipe):
+
+$$V\frac{dr_{k,i}}{dt} = F_{k-1/2,i} - F_{k+1/2,i}, \qquad F_i = m^+ w_i^{left} + m^- w_i^{right}, \qquad m^+ = \tfrac12\left(m + \sqrt{m^2+\epsilon^2}\right),\; m^- = m - m^+$$
+
+The smooth split upwinds the composition and stays differentiable when a flow reverses. Partial densities as transported variables on a staggered grid follow Brodskyi, Gyrya and Zlotnik [[1](#gas-raw-refs)]; their scheme is explicit and second order, this one is implicit and first order, so that hourly steps are possible.
+
+**Pressure** is an explicit function of the partial densities. Liquid components take up their own volume at constant density, $\alpha_L = \sum_{L} r_i/\rho_{L,i}$, and the gas fills the rest as a Peng-Robinson fluid [[2](#gas-raw-refs)] of molar volume $v = (1-\alpha_L)/\sum_G (r_i/M_i)$, with difflow's cubic equation of state and critical constants. Interaction parameters default to zero; pass `k_ij=` to set them. For a rich gas at 300 K the density is 2 to 4 % above GERG-2008 [[3](#gas-raw-refs)] between 40 and 80 bar (values from CoolProp).
+
+**Momentum** is the dry-gas balance with the density of the mixture. **Nodes** mix perfectly.
+
+(gas-raw-limits)=
+### What is left out, and when it matters
+
+Gas and liquid move at **one velocity** and never exchange mass. `liquid_fraction` therefore reports the *no-slip* liquid volume fraction $\lambda$. In a real line the liquid runs slower and fills more of the pipe. `stratified_holdup` solves the stratified-flow momentum balances of Taitel and Dukler [[4](#gas-raw-refs)]; `beggs_brill_holdup` is the 1973 correlation [[5](#gas-raw-refs)]. For a 0.6 m line at 5 m/s, 720 and 55 kg/m³:
+
+| no-slip $\lambda$ | stratified holdup | Beggs-Brill holdup | pressure gradient of this model against stratified flow |
+|---|---|---|---|
+| 0.1 % | 0.6 % (6.2 times $\lambda$) | 3.1 % | -0.6 % |
+| 1.0 % | 5.0 % (4.8 times) | 9.4 % | -2.4 % |
+| 1.9 % | 8.4 % (4.3 times) | 12.8 % | -3.1 % |
+
+- **Use the model** for pressures, flows and component deliveries up to a no-slip fraction of 1 to 2 %, where it costs about 3 % in pressure gradient.
+- **Do not use it** for liquid inventory, slug catchers, pigging, or the arrival time of liquid: holdup is low by a factor of 4 to 6.
+- **Lines are horizontal.** In tests on wet-gas lines a fraction of a degree of slope raised the holdup up to a hundredfold at low rates [[6](#gas-raw-refs)].
+- Prefer `stratified_holdup` of the two estimates, and trust neither closely. The same tests found correlations such as Beggs-Brill unsuitable for wet gas and the best mechanistic models off by up to 40 % [[6](#gas-raw-refs)]; earlier measurements reached a similar verdict for low holdups [[7](#gas-raw-refs)].
+
+Next steps, not implemented: slip in the transport itself (a drift-flux or two-fluid model), phase change (retrograde condensation, water drop-out), and hydrates.
+
+**Numerical dispersion.** A composition front moves at the flow velocity but spreads by about $D = u\,\Delta x/2 + u^2\,\Delta t/2$. With 10 cells and hourly steps a sharp front arrives smeared over hours. Component totals are exact on any grid.
+
+Verified in `tests/reference/raw_gas_check.py`: identity with the dry network for one component; every component conserved to 1e-15 in a closed loop; a tagged gas arriving after its residence time (within 1 %) with the width the dispersion formula gives; holdup against an independent solution of Taitel and Dukler's dimensionless equation; gradients through a flow reversal.
+
+(gas-raw-refs)=
+### References
+
+1. Y. Brodskyi, V. Gyrya, A. Zlotnik, "Simulation of Gas Mixture Dynamics in a Pipeline Network using Explicit Staggered-Grid Discretization" (2024). [arXiv:2404.04451](https://arxiv.org/abs/2404.04451)
+2. D.-Y. Peng, D. B. Robinson, "A New Two-Constant Equation of State", *Industrial & Engineering Chemistry Fundamentals* 15 (1976) 59-64. [doi:10.1021/i160057a011](https://doi.org/10.1021/i160057a011)
+3. O. Kunz, W. Wagner, "The GERG-2008 Wide-Range Equation of State for Natural Gases and Other Mixtures: An Expansion of GERG-2004", *Journal of Chemical & Engineering Data* 57 (2012) 3032-3091. [doi:10.1021/je300655b](https://doi.org/10.1021/je300655b)
+4. Y. Taitel, A. E. Dukler, "A model for predicting flow regime transitions in horizontal and near horizontal gas-liquid flow", *AIChE Journal* 22 (1976) 47-55. [doi:10.1002/aic.690220105](https://doi.org/10.1002/aic.690220105)
+5. H. D. Beggs, J. P. Brill, "A Study of Two-Phase Flow in Inclined Pipes", *Journal of Petroleum Technology* 25 (1973) 607-617. [doi:10.2118/4007-PA](https://doi.org/10.2118/4007-PA)
+6. R. H. Shea, J. Rasmussen, P. Hedne, D. Malnes, "Holdup predictions for wet-gas pipelines compared", *Oil & Gas Journal*, 19 May 1997. [Article](https://www.ogj.com/home/article/17241860/holdup-predictions-for-wet-gas-pipelines-compared)
+7. K. Minami, J. P. Brill, "Liquid Holdup in Wet-Gas Pipelines", *SPE Production Engineering* 2 (1987) 36-44. [doi:10.2118/14535-PA](https://doi.org/10.2118/14535-PA)
+
+---
+
 (gas-limitations)=
 ## Scope and roadmap
 
-Implemented: the six arc kinds above, isothermal; steady state (sequential with one slack node and fixed nominations, or `solve_network` with any boundary mix and pressure-dependent sources), and transient pipes and networks (same arc kinds). Not yet: parallel arcs, closed/switchable valves (currently a topology edit), elevation terms, AGA-8 or GERG equations of state, compressor maps. See the package README for the ordered roadmap.
+Implemented: the six arc kinds above, isothermal; steady state (sequential with one slack node and fixed nominations, or `solve_network` with any boundary mix and pressure-dependent sources), and transient pipes and networks (same arc kinds), with composition and entrained liquid through `RawGasNetwork`. Not yet: slip between gas and liquid, phase change, parallel arcs, closed/switchable valves (currently a topology edit), elevation terms, AGA-8 or GERG equations of state, compressor maps. See the package README for the ordered roadmap.

@@ -28,6 +28,12 @@ All notable changes to difflow are recorded here. The format follows
   from an oil rate and a gas-oil ratio, `mass_fractions` converts a gas analysis.
   `examples/87_gas_associated_source.ipynb`.
 
+- **Raw gas pipes with composition transport (#557).** `difflow_gas.RawGasPipe` and `RawGasNetwork`: component
+  partial densities carried through the transient network with a smooth upwind split, pressure explicit from
+  Peng-Robinson gas around incompressible condensate and water (`RawGasMixture`), no slip and no flash. With one
+  component they are the dry-gas network to round-off. `stratified_holdup` (Taitel-Dukler) and
+  `beggs_brill_holdup` estimate what slip would change. `examples/88_gas_raw_gas_pipe.ipynb`.
+
 - **A slide deck on the debugger, `presentations/debugger/`** (Marp; `debugger.html` plays the recordings,
   `debugger.pdf` shows their last frames). Step by step, with animated recordings of real `difflow debug`
   sessions (starting, stepping, the tear table, breakpoints, a NaN post mortem, `set tear`, the JSON protocol),

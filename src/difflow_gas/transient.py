@@ -326,6 +326,9 @@ class TransientGasNetwork:
         ...                   s_set={"b": -60.0})
     """
 
+    #: variable block -> bounds used by :meth:`optimize_horizon`
+    _default_bounds = {"p": (1e-2, 1e19), "rho": (1e-2, 1e19)}
+
     def __init__(self, network: GasNetwork,
                  geometry: Mapping[str, PipeGeometry],
                  eos=None, n_cells: int = 4, eps_flow: float = EPS_FLOW):
@@ -815,8 +818,8 @@ class TransientGasNetwork:
         held = {a: v for a, v in (ratios or {}).items() if a not in free}
         n, N, big = self.size, self.size * nt, 1e19
         lb, ub = np.full((nt, n), -big), np.full((nt, n), big)
-        for key in ("p", "rho"):
-            lb[:, self.slices[key]] = 1e-2
+        for key, (lo, hi) in self._default_bounds.items():
+            lb[:, self.slices[key]], ub[:, self.slices[key]] = lo, hi
         for name, (lo, hi) in bounds.items():
             i = self.index(name)
             lb[:, i], ub[:, i] = _per_step(lo, nt), _per_step(hi, nt)
@@ -927,32 +930,9 @@ def solve_sparse(fun, x0, tol: float = 1e-8, max_iter: int = 50):
 # ---------------------------------------------------------------------------
 
 
-class TransientGasPipe(TransientGasNetwork):
-    """A single transient gas pipe between nodes ``"in"`` and ``"out"``.
-
-    Everything of :class:`TransientGasNetwork` applies; :meth:`run` and
-    :meth:`steady` spell the boundary conditions as pipe ends.
-
-    Args:
-        geometry: the pipe's :class:`PipeGeometry`.
-        eos: ``rho = eos(p, T)``; None is an ideal gas with M = 18.
-        T: gas temperature (K).
-        n_cells: finite volumes, where the geometry does not say.
-        eps_flow: smoothing of ``|m|`` (kg/s).
-
-    Example:
-        >>> pipe = TransientGasPipe(PipeGeometry(50e3, 0.6), n_cells=6)
-        >>> x0 = pipe.steady(p_in=60e5, m_out=50.0)
-        >>> res = pipe.run(x0, dt=600.0, nt=36, p_in=60e5, m_out=70.0)
-    """
-
-    def __init__(self, geometry: PipeGeometry, eos=None,
-                 T: float = DEFAULT_TEMP_K, n_cells: int = 4,
-                 eps_flow: float = EPS_FLOW):
-        net = GasNetwork({"pipe": ("in", "out", "pipe")}, {"pipe": 1.0},
-                         {"in": 0.0, "out": 0.0}, gas_temp_k=T)
-        super().__init__(net, {"pipe": geometry}, eos=eos, n_cells=n_cells,
-                         eps_flow=eps_flow)
+class _PipeEnds:
+    """Boundary conditions spelled as pipe ends, for a network whose nodes are
+    ``"in"`` and ``"out"``."""
 
     @staticmethod
     def _ends(p_in, p_out, m_in, m_out):
@@ -981,10 +961,6 @@ class TransientGasPipe(TransientGasNetwork):
         return self.simulate(x0, dt, nt, *self._ends(p_in, p_out, m_in, m_out),
                              **kwargs)
 
-    def cell_density(self, x):
-        """Densities of the cells (kg/m^3)."""
-        return jnp.asarray(x)[..., self.slices["rho"]]
-
     def face_flow(self, x):
         """Mass flow at the faces (kg/s)."""
         return jnp.asarray(x)[..., self.slices["m"]]
@@ -992,6 +968,38 @@ class TransientGasPipe(TransientGasNetwork):
     def outlet_pressure(self, x):
         """Pressure at the ``out`` end (Pa)."""
         return self.pressure(x, "out") * BAR_TO_PA
+
+
+class TransientGasPipe(_PipeEnds, TransientGasNetwork):
+    """A single transient gas pipe between nodes ``"in"`` and ``"out"``.
+
+    Everything of :class:`TransientGasNetwork` applies; :meth:`run` and
+    :meth:`steady` spell the boundary conditions as pipe ends.
+
+    Args:
+        geometry: the pipe's :class:`PipeGeometry`.
+        eos: ``rho = eos(p, T)``; None is an ideal gas with M = 18.
+        T: gas temperature (K).
+        n_cells: finite volumes, where the geometry does not say.
+        eps_flow: smoothing of ``|m|`` (kg/s).
+
+    Example:
+        >>> pipe = TransientGasPipe(PipeGeometry(50e3, 0.6), n_cells=6)
+        >>> x0 = pipe.steady(p_in=60e5, m_out=50.0)
+        >>> res = pipe.run(x0, dt=600.0, nt=36, p_in=60e5, m_out=70.0)
+    """
+
+    def __init__(self, geometry: PipeGeometry, eos=None,
+                 T: float = DEFAULT_TEMP_K, n_cells: int = 4,
+                 eps_flow: float = EPS_FLOW):
+        net = GasNetwork({"pipe": ("in", "out", "pipe")}, {"pipe": 1.0},
+                         {"in": 0.0, "out": 0.0}, gas_temp_k=T)
+        super().__init__(net, {"pipe": geometry}, eos=eos, n_cells=n_cells,
+                         eps_flow=eps_flow)
+
+    def cell_density(self, x):
+        """Densities of the cells (kg/m^3)."""
+        return jnp.asarray(x)[..., self.slices["rho"]]
 
 
 class DynamicGasPipe(DynamicUnitBase):

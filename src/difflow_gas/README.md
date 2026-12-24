@@ -213,7 +213,8 @@ Implemented: pipes, resistors, compressor stations (fixed ratio),
 open valves, control valves (parametric drop), short pipes; fixed
 balanced nominations with one slack node, or any mix of pressure and flow
 boundaries through `solve_network`; isothermal. Sources with a rate decision
-(`GasWellCluster`, `AssociatedGasSource`), transients (`TransientGasNetwork`).
+(`GasWellCluster`, `AssociatedGasSource`), transients (`TransientGasNetwork`), raw gas with
+composition and entrained liquid (`RawGasNetwork`).
 
 Not yet implemented, in rough order of need:
 

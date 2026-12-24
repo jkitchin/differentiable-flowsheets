@@ -202,6 +202,13 @@ from difflow_gas.cases import GasCase, gaslib40
 # Sources with a free rate
 # ---------------------------------------------------------------------
 
+from difflow_gas.raw_gas import (
+    RawGasMixture,
+    RawGasNetwork,
+    RawGasPipe,
+    beggs_brill_holdup,
+    stratified_holdup,
+)
 from difflow_gas.sources import (
     AssociatedGasSource,
     AssociatedGasSourceParams,
@@ -224,6 +231,12 @@ __all__ = [
     "CallableEOS",
     "GasCase",
     "gaslib40",
+    # raw gas
+    "RawGasMixture",
+    "RawGasNetwork",
+    "RawGasPipe",
+    "beggs_brill_holdup",
+    "stratified_holdup",
     # sources
     "AssociatedGasSource",
     "AssociatedGasSourceParams",

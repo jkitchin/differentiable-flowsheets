@@ -24,3 +24,7 @@ the root CLAUDE.md, which keeps only what every session needs).
 - Sources (`sources.py`): a source is anything with `bounds(nt)` and `constraints(s, p_bar, dt, cyclic)` (rows <= 0), used by
   `optimize_horizon(sources=...)`; `open_flow(p_bar)` is a closure for `s_set`. Constrain wells through `gap_bar2`, not
   `s - deliverability`: the latter has an infinite slope at shut-in. Benchmarks: `tests/reference/gas_sources_check.py`.
+- Raw gas (`raw_gas.py`): `RawGasNetwork` subclasses `TransientGasNetwork`; rows add node mass fractions `w` (last component by
+  closure) and cells hold partial densities. With one component it must stay equation-for-equation the parent. Boundary flows use
+  `_split_supply` (no exchange at zero flow), interior ones `split_flow` (eps/2 exchange, keeps compositions defined at rest).
+  Benchmarks: `tests/reference/raw_gas_check.py`.
