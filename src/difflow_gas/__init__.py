@@ -209,6 +209,7 @@ from difflow_gas.plant import (
 )
 from difflow_gas.raw_gas import (
     MixingHeader,
+    MixingHeaderParams,
     RawGasMixture,
     RawGasNetwork,
     RawGasPipe,
@@ -243,6 +244,7 @@ __all__ = [
     "ReducedGasPlantParams",
     # raw gas
     "MixingHeader",
+    "MixingHeaderParams",
     "RawGasMixture",
     "RawGasNetwork",
     "RawGasPipe",

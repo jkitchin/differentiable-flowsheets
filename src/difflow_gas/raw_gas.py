@@ -45,6 +45,7 @@ from __future__ import annotations
 
 import copy
 import math
+from dataclasses import dataclass
 from typing import Mapping
 
 import jax
@@ -53,6 +54,7 @@ import numpy as np
 
 from difflow.database import get_critical_props
 from difflow.eos import CriticalProperties, PengRobinson, eos_pressure_TV
+from difflow.params_mixin import ParamsMixin
 from difflow.streams import Stream
 from difflow_gas.network import GasNetwork
 from difflow_gas.physics import BAR_TO_PA, DEFAULT_TEMP_K, EPS_FLOW
@@ -63,7 +65,7 @@ from difflow_gas.transient import (
     _PipeEnds,
 )
 
-__all__ = ["MixingHeader", "RawGasMixture", "RawGasNetwork", "RawGasPipe",
+__all__ = ["MixingHeader", "MixingHeaderParams", "RawGasMixture", "RawGasNetwork", "RawGasPipe",
            "beggs_brill_holdup", "split_flow", "stratified_holdup"]
 
 _G = 9.80665
@@ -418,6 +420,17 @@ class RawGasPipe(_PipeEnds, RawGasNetwork):
 # ---------------------------------------------------------------------------
 
 
+@dataclass
+class MixingHeaderParams(ParamsMixin):
+    """Parameters of a mixing header.
+
+    Attributes:
+        eps_flow: smoothing of the inflow/outflow split (kg/s)
+    """
+
+    eps_flow: float = EPS_FLOW
+
+
 class MixingHeader:
     r"""Perfect mixing of any number of lines, each free to reverse.
 
@@ -465,7 +478,7 @@ class MixingHeader:
     parameter_units = {"eps_flow": "kg/s"}
 
     def __init__(self, eps_flow: float = EPS_FLOW):
-        self.params = {"eps_flow": eps_flow}
+        self.params = MixingHeaderParams(eps_flow=eps_flow)
 
     def mix(self, flows, compositions):
         """Header composition.
