@@ -21,3 +21,6 @@ the root CLAUDE.md, which keeps only what every session needs).
   `horizon_residual` stacks rows. Face density = mean of neighbours, node side = cell rho * p ratio: this makes the steady
   limit Weymouth exactly (any cell count), so do not "improve" it to upwind or EOS-at-node. `TransientGasPipe` is a two-node network.
   Benchmarks live in `tests/reference/gas_transient_check.py`, not in the suite.
+- Sources (`sources.py`): a source is anything with `bounds(nt)` and `constraints(s, p_bar, dt, cyclic)` (rows <= 0), used by
+  `optimize_horizon(sources=...)`; `open_flow(p_bar)` is a closure for `s_set`. Constrain wells through `gap_bar2`, not
+  `s - deliverability`: the latter has an infinite slope at shut-in. Benchmarks: `tests/reference/gas_sources_check.py`.

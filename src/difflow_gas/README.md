@@ -211,7 +211,9 @@ dW_dr = jax.grad(obj)({"cs_cs1.ratio": 1.3})
 
 Implemented: pipes, resistors, compressor stations (fixed ratio),
 open valves, control valves (parametric drop), short pipes; fixed
-balanced nominations with one slack node; isothermal steady state.
+balanced nominations with one slack node, or any mix of pressure and flow
+boundaries through `solve_network`; isothermal. Sources with a rate decision
+(`GasWellCluster`), transients (`TransientGasNetwork`).
 
 Not yet implemented, in rough order of need:
 
@@ -219,8 +221,6 @@ Not yet implemented, in rough order of need:
   tree and composite chord updates),
 - closed/switchable valves and compressor bypass (discrete states;
   currently a topology edit),
-- free boundary flows / multiple slack nodes (pressure-specified
-  entries),
 - elevation terms in the pipe law, richer friction/compressibility,
 - AGA-8 / GERG-2008 equations of state and Reynolds-dependent friction in
   the transient pipes.

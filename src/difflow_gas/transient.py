@@ -575,9 +575,9 @@ class TransientGasNetwork:
     # -- boundary specifications ----------------------------------------------
 
     def _specification(self, p_set, s_set, nt):
-        """Columns fixed by the boundary data and their values, (nt, n_supply)."""
+        """Boundary equations ``spec(row, values)`` and the values, (nt, n_supply)."""
         p_set, s_set = p_set or {}, s_set or {}
-        cols, vals = [], []
+        cols, vals, closures = [], [], []
         for n in set(p_set) | set(s_set):
             if n not in self.supply_nodes:
                 raise ValueError(f"{n!r} is not a supply node (an entry of "
@@ -591,16 +591,29 @@ class TransientGasNetwork:
                 vals.append(_per_step(p_set[n], nt))
             else:
                 cols.append(self.slices["s"].start + i)
-                vals.append(_per_step(s_set[n], nt))
-        return np.array(cols), jnp.stack(vals, axis=1)
+                fn = s_set[n]
+                if callable(fn):
+                    closures.append((len(vals), self.nodes.index(n), fn))
+                    fn = 0.0
+                vals.append(_per_step(fn, nt))
+        cols = np.array(cols)
 
-    def _solve_row(self, x_old, guess, inv_dt, cols, vals, ratios, drops,
+        def spec(x, v):
+            """Boundary equations of one row, zero when satisfied."""
+            r = x[cols] - v
+            for k, ip, fn in closures:
+                r = r.at[k].add(-fn(x[ip]))
+            return r
+
+        return spec, jnp.stack(vals, axis=1)
+
+    def _solve_row(self, x_old, guess, inv_dt, spec, vals, ratios, drops,
                    tol, max_steps):
         def fun(x, args):
             x_old, vals, ratios, drops, inv_dt = args
             return jnp.concatenate([
                 self.step_residual(x, x_old, inv_dt, ratios, drops),
-                x[cols] - vals])
+                spec(x, vals)])
 
         args = (x_old, vals, ratios, drops, inv_dt)
         sol = optx.root_find(fun, optx.Newton(rtol=1e-10, atol=tol), guess, args,
@@ -627,7 +640,8 @@ class TransientGasNetwork:
 
         Args:
             p_set: supply node -> pressure (bar); at least one is required.
-            s_set: supply node -> flow (kg/s, positive into the network).
+            s_set: supply node -> flow (kg/s, positive into the network), or
+                a function of the node pressure (bar), e.g. a wide-open well.
             ratios, cv_drops_bar: arc id -> value.
             guess: starting row; default is rest at the mean set pressure.
             tol: absolute Newton tolerance.
@@ -642,7 +656,7 @@ class TransientGasNetwork:
         ratios = {k: jnp.asarray(v, float) for k, v in (ratios or {}).items()}
         drops = {k: jnp.asarray(v, float) for k, v in (cv_drops_bar or {}).items()}
         self._check_arcs(ratios, drops)
-        cols, vals = self._specification(p_set, s_set, 1)
+        spec, vals = self._specification(p_set, s_set, 1)
         if guess is None:
             p0 = sum(jnp.mean(jnp.asarray(v, float)) for v in p_set.values())
             guess = self.initial_guess(p0 / len(p_set))
@@ -652,13 +666,13 @@ class TransientGasNetwork:
         inv = jnp.asarray(march)
 
         def body(x, inv_dt):
-            new, _ = self._solve_row(x, x, inv_dt, cols, sg(vals[0]), sg(ratios),
+            new, _ = self._solve_row(x, x, inv_dt, spec, sg(vals[0]), sg(ratios),
                                      sg(drops), 1e-6, 30)
             return new, None
 
         x, _ = jax.lax.scan(body, x, jnp.repeat(inv, 3))
         x = sg(x)
-        return self._solve_row(x, x, 0.0, cols, vals[0], ratios, drops, tol, 30)[0]
+        return self._solve_row(x, x, 0.0, spec, vals[0], ratios, drops, tol, 30)[0]
 
     def simulate(self, x0, dt, nt: int, p_set=None, s_set=None, ratios=None,
                  cv_drops_bar=None, tol: float = 1e-8, max_steps: int = 30):
@@ -670,7 +684,8 @@ class TransientGasNetwork:
             nt: number of steps.
             p_set: supply node -> pressure (bar), scalar or a profile of
                 length ``nt`` (values at the *end* of each step).
-            s_set: supply node -> flow (kg/s, positive in), same forms.
+            s_set: supply node -> flow (kg/s, positive in), same forms, or a
+                function of the node pressure (bar), e.g. a wide-open well.
             ratios, cv_drops_bar: arc id -> scalar or profile.
             tol: absolute Newton tolerance.
             max_steps: Newton iterations allowed per step.
@@ -683,11 +698,11 @@ class TransientGasNetwork:
         ratios = {k: _per_step(v, nt) for k, v in (ratios or {}).items()}
         drops = {k: _per_step(v, nt) for k, v in (cv_drops_bar or {}).items()}
         self._check_arcs(ratios, drops)
-        cols, vals = self._specification(p_set, s_set, nt)
+        spec, vals = self._specification(p_set, s_set, nt)
 
         def body(x, row):
             inv_dt, v, r, d = row
-            new, res = self._solve_row(x, x, inv_dt, cols, v, r, d, tol, max_steps)
+            new, res = self._solve_row(x, x, inv_dt, spec, v, r, d, tol, max_steps)
             return new, (new, res)
 
         _, (X, res) = jax.lax.scan(body, jnp.asarray(x0, float),
@@ -730,10 +745,11 @@ class TransientGasNetwork:
         Returns:
             :class:`TransientResult`.
         """
-        cols, vals = self._specification(p_set, s_set, nt)
+        spec, vals = self._specification(p_set, s_set, nt)
         if guess is None:
-            mean = lambda d: {k: jnp.mean(jnp.asarray(v, float))  # noqa: E731
-                              for k, v in (d or {}).items()}
+            mean = lambda d: {  # noqa: E731
+                k: v if callable(v) else jnp.mean(jnp.asarray(v, float))
+                for k, v in (d or {}).items()}
             guess = x0 if x0 is not None else self.steady_state(
                 mean(p_set), mean(s_set), mean(ratios), mean(cv_drops_bar))
         X0 = jnp.broadcast_to(jnp.reshape(jnp.asarray(guess), (-1, self.size)),
@@ -743,8 +759,8 @@ class TransientGasNetwork:
         def fun(z):
             r = self.horizon_residual(z, dt, ratios=ratios,
                                       cv_drops_bar=cv_drops_bar, **kw)
-            spec = jnp.reshape(z, (nt, self.size))[:, cols] - vals
-            return jnp.concatenate([r, spec.ravel()])
+            b = jax.vmap(spec)(jnp.reshape(z, (nt, self.size)), vals)
+            return jnp.concatenate([r, b.ravel()])
 
         z, res = solve_sparse(fun, X0, tol=tol, max_iter=max_iter)
         X = jnp.reshape(z, (nt, self.size))
@@ -754,8 +770,8 @@ class TransientGasNetwork:
                                converged=bool(res < tol))
 
     def optimize_horizon(self, objective, dt, nt: int, bounds, ratios=None,
-                         cv_drops_bar=None, inequality=None, x0=None,
-                         guess=None, options=None):
+                         cv_drops_bar=None, sources=None, inequality=None,
+                         x0=None, guess=None, options=None):
         """Optimize a whole horizon with all states as variables.
 
         The dynamics (:meth:`horizon_residual`) are equality constraints; the
@@ -777,6 +793,9 @@ class TransientGasNetwork:
             ratios: compressor arc id -> ``(lo, hi)`` for a free ratio
                 profile, or a scalar/profile to hold it fixed.
             cv_drops_bar: control valve arc id -> scalar or profile.
+            sources: supply node -> source object
+                (:mod:`difflow_gas.sources`): its rate becomes a control within
+                its ``bounds`` and subject to its ``constraints``.
             inequality: ``c(X, controls) -> array``, feasible where ``<= 0``.
             x0: initial row; None makes the horizon cyclic.
             guess: starting row or horizon. A converged simulation or
@@ -801,6 +820,10 @@ class TransientGasNetwork:
         for name, (lo, hi) in bounds.items():
             i = self.index(name)
             lb[:, i], ub[:, i] = _per_step(lo, nt), _per_step(hi, nt)
+        sources = sources or {}
+        for node, src in sources.items():
+            i = self.index(f"s_{node}")
+            lb[:, i], ub[:, i] = src.bounds(nt)
         clo = [np.asarray(_per_step(v[0], nt)) for v in free.values()]
         chi = [np.asarray(_per_step(v[1], nt)) for v in free.values()]
         lb = np.concatenate([lb.ravel(), *clo])
@@ -818,9 +841,12 @@ class TransientGasNetwork:
             X, u = split(z)
             r = self.horizon_residual(X, dt, ratios={**held, **u},
                                       cv_drops_bar=cv_drops_bar, **kw)
-            if inequality is None:
-                return r
-            return jnp.concatenate([r, jnp.ravel(inequality(X, u))])
+            extra = [src.constraints(self.supply(X, node), self.pressure(X, node),
+                                     dt, cyclic=x0 is None)
+                     for node, src in sources.items()]
+            if inequality is not None:
+                extra.append(jnp.ravel(inequality(X, u)))
+            return jnp.concatenate([r, *extra])
 
         if guess is None:
             guess = x0 if x0 is not None else self.initial_guess(50.0)

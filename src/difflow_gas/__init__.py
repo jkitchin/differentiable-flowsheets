@@ -198,6 +198,16 @@ from difflow_gas.transient import (
 )
 from difflow_gas.cases import GasCase, gaslib40
 
+# ---------------------------------------------------------------------
+# Sources with a free rate
+# ---------------------------------------------------------------------
+
+from difflow_gas.sources import (
+    GasWellCluster,
+    GasWellClusterParams,
+    solve_network,
+)
+
 __all__ = [
     "__version__",
     # transient
@@ -211,6 +221,10 @@ __all__ = [
     "CallableEOS",
     "GasCase",
     "gaslib40",
+    # sources
+    "GasWellCluster",
+    "GasWellClusterParams",
+    "solve_network",
     # physics
     "weymouth_beta",
     "isothermal_pipe_beta",
@@ -349,6 +363,8 @@ def register(registry):
          "Node: sum flows, pressure from the first inlet"),
         ("FlowMinus", FlowMinus,
          "Flow difference of two streams (tear bookkeeping)"),
+        ("GasWellCluster", GasWellCluster,
+         "Gas wells: rate limited by back-pressure deliverability"),
     ]:
         registry.register(
             name=name,

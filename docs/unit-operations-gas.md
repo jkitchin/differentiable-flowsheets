@@ -361,7 +361,58 @@ For daily swings the error is all in the time step; add steps, not cells. Fast e
 
 ---
 
+(gas-sources)=
+## Sources: wells and producers
+
+A source whose rate is a *decision*, limited by physics or by a contract, instead of a fixed nomination. Every source works three ways:
+
+| Use | How |
+|---|---|
+| control in a transient optimization | `optimize_horizon(..., sources={node: source})`: applies its bounds and constraints |
+| closure in a simulation or a steady network | `s_set={node: well.open_flow}`: the rate follows the line pressure |
+| flowsheet unit | call it on a stream that carries the line pressure |
+
+`solve_network(network, p_set, s_set)` solves a steady `GasNetwork` with **any** mix of pressure- and flow-specified boundary nodes, which the sequential flowsheet (one slack node, fixed nominations) cannot. It is differentiable in every value.
+
+```python
+import difflow_gas as dg
+
+wells = dg.GasWellCluster(p_res=120e5, C=6.0e-11, n=0.85, s_max=80.0,
+                          composition={"gas": 0.95, "condensate": 0.03, "water": 0.02})
+net = dg.GasNetwork({"line": ("field", "plant", "pipe")}, {"line": 2.0e9},
+                    {"field": 1.0, "plant": -1.0})
+r = dg.solve_network(net, p_set={"plant": 50.0}, s_set={"field": wells.open_flow})
+print(r["s"]["field"], wells.component_flows(r["s"]["field"]))
+```
+
+(gas-op-gaswellcluster)=
+### GasWellCluster
+
+Back-pressure deliverability of a group of wells, after Rawlins and Schellhardt [[1](#gas-source-refs)]:
+
+$$s \le C\,(p_{res}^2 - p_{wh}^2)^n, \qquad 0 \le s \le s_{max}, \qquad \left|\frac{ds}{dt}\right| \le r_{max}\ \text{(optional)}$$
+
+An inequality, because the wells can be choked: the gap between available and actual rate is the choke. `deliverability`, `max_rate` and `open_flow` give the right-hand side; `gap_bar2` gives the same limit as $p_{res}^2 - p_{wh}^2 - (s/C)^{1/n} \ge 0$, whose slope stays finite at zero rate and at shut-in, for optimizers. Example: `examples/86_gas_well_deliverability.ipynb`.
+
+**Parameters.** They are specific to the wells; there are no defaults to borrow. `from_test(p_res, p_wh, rates)` fits `C` and `n` to a deliverability test, `from_field_units` takes `C` in MMscf/d/psia²ⁿ. The exponent runs from 1 (Darcy flow in the formation) to 0.5 (fully turbulent flow) [[2](#gas-source-refs)]; values outside raise.
+
+**Limits**, all from [[2](#gas-source-refs)]:
+
+- `C` and `n` hold in the range of rates tested. In its Example 3-1 the equation extrapolates to an absolute open flow of 44.0 MMscf/d, where the more rigorous laminar-inertial-turbulent analysis of the same test gives 37.8.
+- The wellbore is lumped into `C`, so `p_wh` is a wellhead pressure and `C` must come from a wellhead test. That relation depends on tubing and reservoir pressure, and is not constant over the life of a well (Sec. 6).
+- `p_res` is constant: days to months, not depletion. To plan years, update it between runs; `jax.grad` with respect to `p_res` and `C` gives the value of doing so.
+
+Verified in `tests/reference/gas_sources_check.py`: the published open flow and exponent of Example 3-1, the closed form for `n = 1`, the same rate from the steady and transient networks, and gradients of the optimal rate in `p_res` and `C` against central differences.
+
+(gas-source-refs)=
+### References
+
+1. E. L. Rawlins, M. A. Schellhardt, *Back-Pressure Data on Natural-Gas Wells and Their Application to Production Practices*, U.S. Bureau of Mines Monograph 7 (1935). [doi:10.55274/r0010239](https://doi.org/10.55274/r0010239)
+2. Energy Resources Conservation Board, *Theory and Practice of the Testing of Gas Wells*, 3rd ed. (1975), now AER Directive 034, Ch. 3 and 6. [PDF](https://static.aer.ca/prd/documents/directives/Directive034-1975.pdf)
+
+---
+
 (gas-limitations)=
 ## Scope and roadmap
 
-Implemented: the six arc kinds above, fixed balanced nominations, one slack node, isothermal; steady state, and transient pipes and networks (same arc kinds). Not yet: parallel arcs, closed/switchable valves (currently a topology edit), pressure-specified entries / multiple slacks, elevation terms, AGA-8 or GERG equations of state, compressor maps. See the package README for the ordered roadmap.
+Implemented: the six arc kinds above, isothermal; steady state (sequential with one slack node and fixed nominations, or `solve_network` with any boundary mix and pressure-dependent sources), and transient pipes and networks (same arc kinds). Not yet: parallel arcs, closed/switchable valves (currently a topology edit), elevation terms, AGA-8 or GERG equations of state, compressor maps. See the package README for the ordered roadmap.

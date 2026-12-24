@@ -16,6 +16,13 @@ All notable changes to difflow are recorded here. The format follows
   Checked against a published step-change benchmark (`tests/reference/gas_transient_check.py`);
   `examples/85_gas_transient_pipe.ipynb`.
 
+- **Gas well clusters (#555).** `difflow_gas.GasWellCluster`: back-pressure deliverability
+  `s <= C (p_res^2 - p_wh^2)^n` as an inequality (the choke takes up the gap), with a rate cap, a ramp limit, a
+  fixed wellstream composition, and constructors from a well test or field units. It is a control in
+  `TransientGasNetwork.optimize_horizon(sources=...)`, a closure in `s_set`, or a flowsheet unit. New
+  `difflow_gas.solve_network` solves a steady network with any mix of pressure, flow and pressure-dependent
+  boundary nodes. `examples/86_gas_well_deliverability.ipynb`.
+
 - **A slide deck on the debugger, `presentations/debugger/`** (Marp; `debugger.html` plays the recordings,
   `debugger.pdf` shows their last frames). Step by step, with animated recordings of real `difflow debug`
   sessions (starting, stepping, the tear table, breakpoints, a NaN post mortem, `set tear`, the JSON protocol),
