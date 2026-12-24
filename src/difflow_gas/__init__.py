@@ -48,7 +48,7 @@ accuracy comparisons) live in the ``gaslib`` repository; see this
 package's README for the findings that shaped the defaults here.
 """
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 
 # =============================================================================
 # Physics

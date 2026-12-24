@@ -6,7 +6,47 @@ All notable changes to difflow are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-24
+
+### Breaking
+
+- **`ContinuousBioreactor.washout_dilution_rate` requires `S_f` (#552).** It is now `mu(S_f) - k_d` from the
+  reactor's own `kinetic_fn`; it used to return `mu_max - k_d`, which ignored both. The unused constants
+  `MIN_RELAXATION`, `MAX_RELAXATION` and `DEFAULT_RELAXATION` are removed.
+
+- **Every `Hydrocracker` result moves (#553).** The continuous-lumping species density `D(k)` was wrong; it now
+  follows Ayafor (2018), Eq. 2.5 (uniform in theta), and the default `a0` goes from 1 to 2 with it. On the light
+  test VGO at default settings, per-pass conversion goes from 0.690 to 0.658.
+
 ### Added
+
+- **`difflow_water`, a water treatment and desalination plugin (#529).** Seawater properties, Pitzer speciation and
+  scaling; reverse osmosis (`ROStage`, `ROTrain`, `PressureExchanger`, `WaterPump`) with levelized cost; thermal
+  desalination (`MVCDesalinator`, `MEDDesalinator`); distribution networks (EPANET 2.2 hydraulics, INP reader,
+  extended-period simulation, water quality, pump scheduling); conventional treatment (`GACAdsorber`,
+  `Disinfection`, `Sedimentation`, `Filtration`); activated sludge (`ASM1Reactor`, `TakacsSettler`, BSM1) and
+  anaerobic digestion (`AnaerobicDigester`, ADM1). Cross-checked against WaterTAP, EPANET, PHREEQC and the BSM1
+  report where a counterpart exists; coverage and gaps are in `docs/unit-operations-water.md`. Examples 70-79.
+
+- **The Du et al. (2025) refinery planning benchmark (#530-#533, #537, #542).**
+  `difflow_refinery.benchmarks.du2025`: a loader for the published data (downloaded, not shipped), the Case 1
+  superstructure as a sparse pure-JAX model, property data and crude assays, and calibration of difflow units
+  into it. New `difflow_refinery.swing_cut` (swing-cut crude unit planning blocks) and
+  `difflow_refinery.fixed_yield` (fixed-yield blocks and a ranking of which to upgrade).
+  `examples/80_refinery_du2025_benchmark.ipynb`.
+
+- **Delayed coking (#534, #545, #546).** `difflow_refinery.coking`: Gary-Handwerk yield correlations, and an opt-in
+  Del Bianco kinetic coke model (`yield_model="kinetic"`). `examples/81_refinery_delayed_coker.ipynb`.
+
+- **S Zorb gasoline desulfurizer (#535)** in `difflow_refinery.desulfurization`, with illustrative constants, and
+  **jet and VGO hydrotreating services (#536)** in `difflow_refinery.hydrotreating.services`. Examples 82 and 83.
+
+- **Two-stage hydrocracker (#553).** `difflow_refinery.hydrocracking.TwoStageHydrocracker`: unconverted oil cracked
+  in its own stage with its own kinetics, with a shared or separate gas loop.
+  `examples/84_refinery_two_stage_hydrocracker.ipynb`.
+
+- **`ContinuousBioreactor.optimal_dilution_rate(S_f)` (#552)** maximizes productivity from the reactor's own
+  kinetics, maintenance and death; the module-level function stays the closed-form Monod optimum.
 
 - **Transient gas pipes and networks (#554).** New `difflow_gas.transient`: `TransientGasPipe` and
   `TransientGasNetwork` (staggered finite volumes, implicit Euler, line pack, reversible flow), as a residual over
@@ -61,6 +101,11 @@ All notable changes to difflow are recorded here. The format follows
   and detached at once ("(EOF: detached)"). In a kernel the prompt now asks the front end (an input box under
   the cell) and writes to the cell's output; a front end that cannot take input says to pass
   `debug.attach(script=[...])` instead.
+
+- **The chemostat steady state could be wrong without saying so (#552).** `ContinuousBioreactor` ran a damped
+  fixed-point loop that could stop short and return more biomass than the feed can make. It now integrates to
+  steady state and polishes with Newton, and `info` reports `converged` and `residual`. An uncompiled call is
+  slower (about 2 s, mostly compile time); wrap repeated calls in `jax.jit`.
 
 ## [0.5.0] - 2026-10-30
 
@@ -1854,7 +1899,8 @@ shipped in 0.4.0.
 
 First public release.
 
-[Unreleased]: https://github.com/jkitchin/differentiable-flowsheets/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/jkitchin/differentiable-flowsheets/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/jkitchin/differentiable-flowsheets/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/jkitchin/differentiable-flowsheets/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/jkitchin/differentiable-flowsheets/compare/v0.2.2...v0.4.0
 [0.2.2]: https://github.com/jkitchin/differentiable-flowsheets/compare/v0.2.1...v0.2.2
