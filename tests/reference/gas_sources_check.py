@@ -12,6 +12,14 @@ Wells:
 3. The best rate through a network (wide-open well), and its AD gradient in
    p_res and C against central differences, steady (GasNetwork) and transient.
 4. The NLP optimum equals the wide-open closure when nothing else binds.
+
+Associated gas:
+
+5. flex = 0 reproduces the fixed nomination: steady flowsheet, steady
+   network, transient simulation and transient optimization.
+6. With flex > 0 the optimum uses the band and never leaves it.
+7. The gas rate behind EIA's Permian numbers for 2021: 4.7 million b/d at
+   3,628 cf/b is 17.3 Bcf/d within the rounding of the oil rate (Today in Energy, id=67785).
 """
 
 import jax
@@ -20,6 +28,7 @@ import numpy as np
 
 import difflow_gas as dg
 from difflow_gas.sources import PSI_TO_PA
+from difflow_gas.verify import node_pressures_bar
 
 jax.config.update("jax_enable_x64", True)
 
@@ -98,3 +107,39 @@ def test_nlp_reaches_the_wide_open_rate():
     got = np.asarray(tn.supply(r.x, "well"))
     print(f"NLP {got.round(5)} vs wide open {ref:.5f} kg/s, status {info['status']}")
     assert info["status"] == 0 and np.abs(got / ref - 1).max() < 1e-4
+
+
+def test_flex_zero_is_the_nomination():
+    beta = {a: float(dg.isothermal_pipe_beta(g.length, g.diameter, g.roughness, molar_mass_kg_kmol=M,
+                                             z_factor=0.9)) for a, g in GEO.items()}
+    src = dg.AssociatedGasSource(25.0)
+    net = dg.GasNetwork(NET["arcs"], beta, {"well": 25.0, "plant": -25.0})
+    fixed = dg.solve_network(net, {"plant": 40.0})
+    got = dg.solve_network(net, {"plant": 40.0}, {"well": src.rate()})
+    fs, dec = dg.build_network_flowsheet(net, root="well", p_slack_pa=float(got["p"]["well"]) * 1e5)
+    p_fs = node_pressures_bar(fs.solve(tol=1e-10), dec)["plant"]
+    tn = dg.TransientGasNetwork(net, GEO, dg.IdealGasEOS(M, 0.9), n_cells=3)
+    prof = 25.0 + 5.0 * np.sin(2 * np.pi * np.arange(6) / 6)
+    p_src = dg.AssociatedGasSource(prof)
+    cyc = tn.solve_horizon(3600.0, 6, {"plant": 40.0}, {"well": prof})
+    opt, _, info = tn.optimize_horizon(lambda X, u: -jnp.mean(tn.supply(X, "well")) / 25, 3600.0, 6,
+                                       {"p_plant": (40.0, 40.0)}, sources={"well": p_src}, guess=cyc.x)
+    d = float(jnp.max(jnp.abs(opt.x - cyc.x)))
+    print(f"steady p_well {float(got['p']['well']):.9f} vs nomination {float(fixed['p']['well']):.9f}"
+          f"; plant from the flowsheet {p_fs:.9f} (40); transient optimum - simulation {d:.1e}")
+    assert float(abs(got["p"]["well"] - fixed["p"]["well"])) < 1e-12
+    assert abs(p_fs - 40.0) < 1e-5
+    assert info["status"] == 0 and d < 1e-4
+
+    flex = dg.AssociatedGasSource(prof, flex=0.1)
+    opt, _, info = tn.optimize_horizon(lambda X, u: -jnp.mean(tn.supply(X, "well")) / 25, 3600.0, 6,
+                                       {"p_plant": (40.0, 40.0)}, sources={"well": flex}, guess=cyc.x)
+    np.testing.assert_allclose(tn.supply(opt.x, "well"), 1.1 * prof, rtol=1e-6)
+
+
+def test_eia_permian_2021():
+    src = dg.AssociatedGasSource.from_oil_rate(4.7e6, 3628.0, 18.0)
+    rho = 14.73 * PSI_TO_PA * 18.0 / (8314.462618 * 288.706)
+    bcfd = float(src.params.plan) * 86400 / rho / 0.028316846592 / 1e9
+    print(f"{bcfd:.2f} Bcf/d (EIA: 17.3)")
+    assert abs(bcfd - 17.3) < 0.3

@@ -2,6 +2,8 @@ r"""Gas sources whose rate is a decision, not a nomination.
 
 :class:`GasWellCluster` is a group of gas wells: what it can deliver falls as
 the gathering-line pressure rises (the back-pressure equation).
+:class:`AssociatedGasSource` is gas that comes with oil: its rate follows an
+oil production plan and can move only within a band around it.
 
 A source plugs into a model in three ways:
 
@@ -9,8 +11,9 @@ A source plugs into a model in three ways:
   optimize_horizon` through ``sources={node: source}``, which applies
   ``bounds`` (the band the rate may move in) and ``constraints`` (couplings to
   the line pressure and between time steps);
-* **a closure** in a simulation, ``s_set={node: cluster.open_flow}``: the well
-  runs wide open and its rate follows the line pressure;
+* **a boundary flow** in a simulation or a steady network:
+  ``s_set={node: cluster.open_flow}`` runs the wells wide open, the rate
+  following the line pressure; ``s_set={node: source.rate()}`` is the plan;
 * **a flowsheet unit**, called on a stream that carries the line pressure.
 
 :func:`solve_network` solves a steady :class:`~difflow_gas.network.GasNetwork`
@@ -22,6 +25,9 @@ References:
     Monograph 7 (1935), doi:10.55274/r0010239.
     Energy Resources Conservation Board, "Theory and Practice of the Testing
     of Gas Wells", 3rd ed. (1975), now AER Directive 034, Ch. 3.
+    U.S. Energy Information Administration, "Associated natural gas
+    production ...", Today in Energy, 6 December 2023: definition of
+    associated gas and of the gas-oil ratio.
 """
 
 from __future__ import annotations
@@ -47,7 +53,9 @@ from difflow_gas.physics import (
 from difflow_gas.residuals import gas_state_layout, network_residuals
 from difflow_gas.streams import gas_stream
 
-__all__ = ["GasWellCluster", "GasWellClusterParams", "solve_network"]
+__all__ = ["AssociatedGasSource", "AssociatedGasSourceParams",
+           "GasWellCluster", "GasWellClusterParams", "mass_fractions",
+           "solve_network"]
 
 PSI_TO_PA = 6894.757293168
 _FT3 = 0.028316846592  # m^3
@@ -71,6 +79,24 @@ def _check_composition(composition):
     if abs(total - 1.0) > 1e-6:
         raise ValueError(f"mass fractions sum to {total}, not 1")
     return {k: v / total for k, v in composition.items()}
+
+
+def mass_fractions(mole_fractions: dict) -> tuple[dict, float]:
+    """Mass fractions and mean molar mass from a gas analysis.
+
+    Args:
+        mole_fractions: difflow species name -> mole fraction or percent;
+            normalized here, since published analyses rarely sum to one.
+
+    Returns:
+        ``(species -> mass fraction, molar mass in kg/kmol)``.
+    """
+    from difflow.database import get_critical_props
+
+    mass = {k: v * get_critical_props(k).MW for k, v in mole_fractions.items()}
+    total = sum(mass.values())
+    return ({k: m / total for k, m in mass.items()},
+            total / sum(mole_fractions.values()))
 
 
 def _ramp_rows(s, ramp, dt, cyclic):
@@ -284,6 +310,141 @@ class GasWellCluster:
         ``opening`` times :meth:`max_rate`."""
         return gas_stream(self.params.opening * self.max_rate(line["P"]),
                           line["T"], line["P"])
+
+
+# ---------------------------------------------------------------------------
+# Gas that comes with oil
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class AssociatedGasSourceParams(ParamsMixin):
+    """Parameters of an associated gas source.
+
+    Attributes:
+        plan: planned rate (kg/s), a scalar or one value per time step
+        flex: fraction of the plan the rate may move up or down, 0 to 1
+        setting: where in the band the source sits as a flowsheet unit, from
+            -1 (lowest) through 0 (the plan) to 1 (highest)
+        ramp_max: largest rate of change (kg/s per s); None for no limit
+        composition: component -> mass fraction of the stream
+    """
+
+    plan: float
+    flex: float = 0.0
+    setting: float = 0.0
+    ramp_max: float | None = None
+    composition: dict = field(default_factory=lambda: {"gas": 1.0})
+
+
+class AssociatedGasSource:
+    r"""Gas produced with oil: a planned rate with a flexibility band.
+
+    .. math:: s_{plan}(t)\,(1-\phi) \le s(t) \le s_{plan}(t)\,(1+\phi)
+
+    The gas comes because the oil does, so its rate is set by the oil plan and
+    not by the pressure of the gas network. ``flex = 0`` is a fixed
+    nomination. The composition is fixed: mostly gas, with whatever condensate
+    and water the separators let through.
+
+    The band is per time step. It does not hold the total to the plan: gas
+    given up in one hour stands for oil given up in that hour. Add that
+    coupling through ``inequality`` in ``optimize_horizon`` if it is wanted.
+
+    Args:
+        plan: planned rate (kg/s), a scalar or one value per time step.
+        flex: fraction of the plan the rate may move, 0 to 1.
+        composition: component -> mass fraction; None for a single
+            pseudo-species. :func:`mass_fractions` converts a gas analysis.
+        setting: position in the band as a flowsheet unit, -1 to 1.
+        ramp_max: rate-of-change limit (kg/s per s).
+
+    Raises:
+        ValueError: a negative plan, ``flex`` outside [0, 1], or a bad
+            composition.
+
+    Example:
+        >>> gas = AssociatedGasSource(plan=20.0, flex=0.1)
+        >>> [float(v[0]) for v in gas.bounds(1)]
+        [18.0, 22.0]
+    """
+
+    symbol = "Associated gas"
+    equations = [r"s = s_\mathrm{plan}\,(1 + \phi\,u)", r"-1 \le u \le 1"]
+    assumptions = [
+        "Rate set by the oil plan, not by the pressure of the gas network.",
+        "Fixed composition.",
+    ]
+    references = [
+        "U.S. Energy Information Administration, Today in Energy, "
+        "6 December 2023 (associated gas, gas-oil ratio).",
+    ]
+    parameter_units = {"plan": "kg/s", "flex": "-", "setting": "-",
+                       "ramp_max": "kg/s^2"}
+
+    def __init__(self, plan: float, flex: float = 0.0,
+                 composition: dict | None = None, setting: float = 0.0,
+                 ramp_max: float | None = None):
+        if not isinstance(plan, jax.core.Tracer) and np.any(np.asarray(plan) < 0):
+            raise ValueError("the planned rate cannot be negative")
+        c = _concrete(flex)
+        if c is not None and not 0 <= c <= 1:
+            raise ValueError(f"flex is a fraction of the plan in [0, 1], got {c}")
+        self.params = AssociatedGasSourceParams(
+            plan=plan, flex=flex, setting=setting, ramp_max=ramp_max,
+            composition=_check_composition(composition))
+
+    @classmethod
+    def from_oil_rate(cls, oil_bbl_d, gor_scf_bbl, molar_mass: float,
+                      composition: dict | None = None,
+                      liquids: tuple = ("condensate", "water"),
+                      **kwargs) -> "AssociatedGasSource":
+        """Plan from an oil rate and a gas-oil ratio.
+
+        Args:
+            oil_bbl_d: oil rate (stock-tank barrels per day), scalar or
+                profile.
+            gor_scf_bbl: gas-oil ratio (standard cubic feet per barrel, at
+                14.73 psia and 60 F).
+            molar_mass: of the gas (kg/kmol).
+            composition: mass fractions of the whole stream.
+            liquids: components of ``composition`` that are carried-over
+                liquid. The gas-oil ratio counts gas only, so the plan is the
+                gas rate divided by the gas fraction.
+            **kwargs: passed to the constructor.
+        """
+        rho = 14.73 * PSI_TO_PA * molar_mass / (R_UNIVERSAL * 288.706)
+        gas = oil_bbl_d * gor_scf_bbl * _FT3 * rho / 86400.0
+        wet = sum((composition or {}).get(k, 0.0) for k in liquids)
+        if wet >= 1.0:
+            raise ValueError("the composition is all liquid")
+        return cls(gas / (1.0 - wet), composition=composition, **kwargs)
+
+    def rate(self, setting=0.0):
+        """Rate (kg/s) at a position in the band: -1 lowest, 0 plan, 1
+        highest. A scalar or a profile, like the plan."""
+        P = self.params
+        return jnp.asarray(P.plan, float) * (1.0 + P.flex * setting)
+
+    def bounds(self, nt: int):
+        """``(lo, hi)`` of the rate over a horizon (kg/s)."""
+        return tuple(np.broadcast_to(np.asarray(self.rate(u)), (nt,))
+                     for u in (-1.0, 1.0))
+
+    def constraints(self, s, p_bar, dt, cyclic: bool = True):
+        """The ramp limit, as rows that must be <= 0; empty without one."""
+        if self.params.ramp_max is None:
+            return jnp.zeros(0)
+        return _ramp_rows(s, self.params.ramp_max, dt, cyclic)
+
+    def component_flows(self, s) -> dict:
+        """Mass flow of each component (kg/s) at total rate ``s``."""
+        return {k: w * s for k, w in self.params.composition.items()}
+
+    def __call__(self, line: Stream) -> Stream:
+        """The stream delivered into the line whose pressure ``line`` carries,
+        at ``setting``."""
+        return gas_stream(self.rate(self.params.setting), line["T"], line["P"])
 
 
 # ---------------------------------------------------------------------------

@@ -203,8 +203,11 @@ from difflow_gas.cases import GasCase, gaslib40
 # ---------------------------------------------------------------------
 
 from difflow_gas.sources import (
+    AssociatedGasSource,
+    AssociatedGasSourceParams,
     GasWellCluster,
     GasWellClusterParams,
+    mass_fractions,
     solve_network,
 )
 
@@ -222,6 +225,9 @@ __all__ = [
     "GasCase",
     "gaslib40",
     # sources
+    "AssociatedGasSource",
+    "AssociatedGasSourceParams",
+    "mass_fractions",
     "GasWellCluster",
     "GasWellClusterParams",
     "solve_network",
@@ -365,6 +371,8 @@ def register(registry):
          "Flow difference of two streams (tear bookkeeping)"),
         ("GasWellCluster", GasWellCluster,
          "Gas wells: rate limited by back-pressure deliverability"),
+        ("AssociatedGasSource", AssociatedGasSource,
+         "Gas produced with oil: planned rate with a flexibility band"),
     ]:
         registry.register(
             name=name,

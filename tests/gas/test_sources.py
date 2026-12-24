@@ -93,3 +93,37 @@ def test_validation():
     with pytest.raises(ValueError, match="pressure level"):
         dg.solve_network(net, {})
     assert np.isfinite(dg.GasWellCluster(**WELL).bounds(2)[1]).all()
+
+
+def test_associated_gas_as_unit():
+    x, m = dg.mass_fractions({"methane": 80.0, "ethane": 20.0})
+    a = dg.AssociatedGasSource.from_oil_rate(
+        1e4, 2000.0, m, composition={"gas": 0.98, "condensate": 0.02}, flex=0.1, setting=1.0)
+    out = a(dg.gas_stream(0.0, 300.0, 60e5))
+    assert set(out) == {"F_gas", "T", "P"} and out["F_gas"] > 0
+    assert set(a.component_flows(1.0)) == {"gas", "condensate"} and set(x) == {"methane", "ethane"}
+    g = jax.grad(lambda p, f: dg.AssociatedGasSource(p, f).rate(0.5), argnums=(0, 1))(10.0, 0.1)
+    assert all(jnp.isfinite(v) for v in g)
+
+
+def test_associated_gas_in_networks():
+    pytest.importorskip("asdex")
+    pytest.importorskip("pounce")
+    src = dg.AssociatedGasSource(np.array([10.0, 14.0, 12.0]), flex=0.1, ramp_max=1e-3)
+    r = dg.solve_network(_net(), {"plant": 40.0}, {"well": src.rate()[0]})
+    assert r["converged"]
+    tn = _transient()
+    base = tn.solve_horizon(3600.0, 3, {"plant": 40.0}, {"well": src.rate()})
+    _, _, info = tn.optimize_horizon(
+        lambda X, u: -jnp.mean(tn.supply(X, "well")), 3600.0, 3,
+        {"p_plant": (40.0, 40.0)}, sources={"well": src}, guess=base.x)
+    assert info["status"] == 0
+
+
+def test_associated_gas_validation():
+    with pytest.raises(ValueError, match="negative"):
+        dg.AssociatedGasSource([1.0, -1.0])
+    with pytest.raises(ValueError, match="flex"):
+        dg.AssociatedGasSource(1.0, flex=1.5)
+    with pytest.raises(ValueError, match="all liquid"):
+        dg.AssociatedGasSource.from_oil_rate(1.0, 1.0, 18.0, composition={"water": 1.0})

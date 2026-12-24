@@ -369,7 +369,7 @@ A source whose rate is a *decision*, limited by physics or by a contract, instea
 | Use | How |
 |---|---|
 | control in a transient optimization | `optimize_horizon(..., sources={node: source})`: applies its bounds and constraints |
-| closure in a simulation or a steady network | `s_set={node: well.open_flow}`: the rate follows the line pressure |
+| boundary flow in a simulation or a steady network | `s_set={node: well.open_flow}` (the rate follows the line pressure), `s_set={node: associated.rate()}` (the plan) |
 | flowsheet unit | call it on a stream that carries the line pressure |
 
 `solve_network(network, p_set, s_set)` solves a steady `GasNetwork` with **any** mix of pressure- and flow-specified boundary nodes, which the sequential flowsheet (one slack node, fixed nominations) cannot. It is differentiable in every value.
@@ -404,11 +404,35 @@ An inequality, because the wells can be choked: the gap between available and ac
 
 Verified in `tests/reference/gas_sources_check.py`: the published open flow and exponent of Example 3-1, the closed form for `n = 1`, the same rate from the steady and transient networks, and gradients of the optimal rate in `p_res` and `C` against central differences.
 
+(gas-op-associatedgassource)=
+### AssociatedGasSource
+
+Gas produced by wells that predominantly produce oil [[3](#gas-source-refs)]. It comes because the oil does, so its rate follows the oil plan, not the line pressure, with a flexibility band $\phi$ (`flex`):
+
+$$s_{plan}(t)\,(1-\phi) \le s(t) \le s_{plan}(t)\,(1+\phi)$$
+
+`plan` is a scalar or one value per time step. `flex=0` is a fixed nomination, and gives the same state. The band is per time step: hold the total to the plan with `inequality=` in `optimize_horizon` if gas withheld would mean oil withheld. Example: `examples/87_gas_associated_source.ipynb`.
+
+**Plan from the oil rate.** `AssociatedGasSource.from_oil_rate(oil_bbl_d, gor_scf_bbl, molar_mass)` multiplies the oil rate by the gas-oil ratio, converted at 14.73 psia and 60 °F, and divides by the gas fraction if the composition includes carried-over liquid.
+
+**Parameters.** Use the field's own gas-oil ratio and gas analysis; `mass_fractions` converts an analysis in mole percent. Published numbers for orientation:
+
+| | Value | Source |
+|---|---|---|
+| gas-oil ratio, Permian average | 3,628 cf/bbl (2021), nearly 4,200 (2025) | [[4](#gas-source-refs)] |
+| largest ratio still counted as an oil well by EIA | 6,000 cf/bbl | [[3](#gas-source-refs)] |
+| rich gas, Stomping Horse (Bakken), plant inlet | methane 62.7 %, ethane 21.4 %, propane 11.4 %, C4+ 1.2 %, CO2 0.9 % | [[5](#gas-source-refs)] |
+
+The gas-oil ratio rises as reservoir pressure falls [[4](#gas-source-refs)], and composition moves with it; both are constant here within a run.
+
 (gas-source-refs)=
 ### References
 
 1. E. L. Rawlins, M. A. Schellhardt, *Back-Pressure Data on Natural-Gas Wells and Their Application to Production Practices*, U.S. Bureau of Mines Monograph 7 (1935). [doi:10.55274/r0010239](https://doi.org/10.55274/r0010239)
 2. Energy Resources Conservation Board, *Theory and Practice of the Testing of Gas Wells*, 3rd ed. (1975), now AER Directive 034, Ch. 3 and 6. [PDF](https://static.aer.ca/prd/documents/directives/Directive034-1975.pdf)
+3. U.S. Energy Information Administration, *Today in Energy*, 6 December 2023. [Article 61043](https://www.eia.gov/todayinenergy/detail.php?id=61043)
+4. U.S. Energy Information Administration, *Today in Energy* (2026), using the Short-Term Energy Outlook of May 2026. [Article 67785](https://www.eia.gov/todayinenergy/detail.php?id=67785)
+5. J. Sorensen, "Bakken Rich Gas EOR Project", Energy & Environmental Research Center, DOE/NETL project review meeting, August 2018. [PDF](https://www.netl.doe.gov/sites/default/files/netl-file/J-Sorenson-Bakken.pdf)
 
 ---
 

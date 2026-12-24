@@ -23,6 +23,11 @@ All notable changes to difflow are recorded here. The format follows
   `difflow_gas.solve_network` solves a steady network with any mix of pressure, flow and pressure-dependent
   boundary nodes. `examples/86_gas_well_deliverability.ipynb`.
 
+- **Associated gas sources (#556).** `difflow_gas.AssociatedGasSource`: a rate that follows an oil production plan
+  (scalar or profile) within a flexibility band; `flex=0` is a fixed nomination. `from_oil_rate` builds the plan
+  from an oil rate and a gas-oil ratio, `mass_fractions` converts a gas analysis.
+  `examples/87_gas_associated_source.ipynb`.
+
 - **A slide deck on the debugger, `presentations/debugger/`** (Marp; `debugger.html` plays the recordings,
   `debugger.pdf` shows their last frames). Step by step, with animated recordings of real `difflow debug`
   sessions (starting, stepping, the tear table, breakpoints, a NaN post mortem, `set tear`, the JSON protocol),
