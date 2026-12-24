@@ -35,6 +35,8 @@ References:
     Y. Taitel and A. E. Dukler, "A model for predicting flow regime
     transitions in horizontal and near horizontal gas-liquid flow", AIChE J.
     22 (1976) 47-55, doi:10.1002/aic.690220105.
+    G. Kim, C. Lourenco, D. Skipper and L. Xu, "Improved Mixing and Pressure
+    Loss Formulations for Gas Network Optimization", arXiv:2501.11608 (2025).
     H. D. Beggs and J. P. Brill, "A Study of Two-Phase Flow in Inclined
     Pipes", J. Pet. Technol. 25 (1973) 607-617, doi:10.2118/4007-PA.
 """
@@ -51,6 +53,7 @@ import numpy as np
 
 from difflow.database import get_critical_props
 from difflow.eos import CriticalProperties, PengRobinson, eos_pressure_TV
+from difflow.streams import Stream
 from difflow_gas.network import GasNetwork
 from difflow_gas.physics import BAR_TO_PA, DEFAULT_TEMP_K, EPS_FLOW
 from difflow_gas.transient import (
@@ -60,7 +63,7 @@ from difflow_gas.transient import (
     _PipeEnds,
 )
 
-__all__ = ["RawGasMixture", "RawGasNetwork", "RawGasPipe",
+__all__ = ["MixingHeader", "RawGasMixture", "RawGasNetwork", "RawGasPipe",
            "beggs_brill_holdup", "split_flow", "stratified_holdup"]
 
 _G = 9.80665
@@ -408,6 +411,99 @@ class RawGasPipe(_PipeEnds, RawGasNetwork):
         feeds = {"in": feed} if feed_out is None else {"in": feed, "out": feed_out}
         super().__init__(net, {"pipe": geometry}, mixture, feeds,
                          n_cells=n_cells, eps_flow=eps_flow)
+
+
+# ---------------------------------------------------------------------------
+# Mixing at a node
+# ---------------------------------------------------------------------------
+
+
+class MixingHeader:
+    r"""Perfect mixing of any number of lines, each free to reverse.
+
+    A header without holdup: what flows in leaves again at one composition.
+    With flows :math:`m_a` signed positive **into** the header and
+    :math:`w_a` the composition at the far side of line *a*,
+
+    .. math::
+        \sum_a \left(m_a^+ w_{a,i} + m_a^- w_i\right) = 0
+        \quad\Rightarrow\quad
+        w_i = \frac{\sum_a m_a^+ w_{a,i}}{\sum_a m_a^+},
+
+    solved for all components but the last, which closes the sum to one.
+    Only lines flowing in count; which ones those are is decided by the sign
+    of each flow, through the same smooth split as the pipes
+    (:func:`split_flow`), so the composition and its gradient stay continuous
+    when a line reverses. Every node of a :class:`RawGasNetwork` is such a
+    header.
+
+    As a flowsheet unit it takes streams of component mass flows
+    (``{"F_methane": ..., "F_water": ..., "T", "P"}``, kg/s, all negative for
+    a line that takes gas out) and returns the **net** flow at the header's
+    composition.
+
+    Args:
+        eps_flow: smoothing of the split (kg/s).
+
+    Example:
+        >>> w = MixingHeader().mix(jnp.array([30.0, 10.0]),
+        ...                        jnp.array([[1.0, 0.0], [0.6, 0.4]]))
+        >>> [round(float(v), 6) for v in w]
+        [0.9, 0.1]
+    """
+
+    symbol = "Header"
+    equations = [r"\sum_a (m_a^+ w_{a,i} + m_a^- w_i) = 0",
+                 r"\sum_i w_i = 1"]
+    assumptions = ["Perfect mixing, no holdup.",
+                   "One pressure and temperature: those of the first inlet."]
+    references = [
+        "G. Kim, C. Lourenco, D. Skipper and L. Xu, Improved Mixing and "
+        "Pressure Loss Formulations for Gas Network Optimization, "
+        "arXiv:2501.11608 (2025), Sec. 3.",
+    ]
+    parameter_units = {"eps_flow": "kg/s"}
+
+    def __init__(self, eps_flow: float = EPS_FLOW):
+        self.params = {"eps_flow": eps_flow}
+
+    def mix(self, flows, compositions):
+        """Header composition.
+
+        Args:
+            flows: signed flows into the header (kg/s), shape ``(lines,)``.
+            compositions: mass fractions at the far side of each line,
+                ``(lines, components)``; the rows of lines that flow out have
+                no influence.
+
+        Returns:
+            Mass fractions ``(components,)`` that sum to one.
+        """
+        into, _ = split_flow(jnp.asarray(flows, float), self.params["eps_flow"])
+        w = into @ jnp.asarray(compositions, float)[:, :-1] / jnp.sum(into)
+        return jnp.append(w, 1.0 - jnp.sum(w))
+
+    def __call__(self, *lines: Stream) -> Stream:
+        """Net stream out of the header at the mixed composition."""
+        if not lines:
+            raise ValueError("a header needs at least one line")
+        keys = [k for k in lines[0] if k.startswith("F_")]
+        if any({k for k in s if k.startswith("F_")} != set(keys) for s in lines):
+            raise ValueError("every line needs the same components")
+        F = jnp.stack([jnp.stack([jnp.asarray(s[k], float) for k in keys])
+                       for s in lines])
+        m = jnp.sum(F, axis=1)
+        # an empty line has no composition: give it an even one, at zero weight
+        shut = m == 0.0
+        comp = jnp.where(shut[:, None], 1.0 / len(keys),
+                         F / jnp.where(shut, 1.0, m)[:, None])
+        into, _ = split_flow(m, self.params["eps_flow"])
+        into = jnp.where(shut, 0.0, into)
+        total = jnp.sum(into)
+        w = into @ comp[:, :-1] / jnp.where(total > 0, total, 1.0)
+        out = jnp.append(w, 1.0 - jnp.sum(w)) * jnp.sum(m)
+        return {**{k: out[i] for i, k in enumerate(keys)},
+                "T": lines[0]["T"], "P": lines[0]["P"]}
 
 
 # ---------------------------------------------------------------------------

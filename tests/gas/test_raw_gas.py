@@ -85,3 +85,18 @@ def test_validation():
         pipe.with_feeds({"nowhere": A})
     with pytest.raises(ValueError, match="needs a composition"):
         pipe.with_feeds({})
+
+
+def test_mixing_header():
+    h = dg.MixingHeader()
+    s = lambda a, b: {"F_methane": a, "F_water": b, "T": 300.0, "P": 5e6}  # noqa: E731
+    out = h(s(30.0, 1.0), s(5.0, 5.0), s(-8.0, -1.0))
+    assert set(out) == {"F_methane", "F_water", "T", "P"}
+    f = lambda m: h.mix(jnp.array([10.0, m]), jnp.array([[1.0, 0.0], [0.5, 0.5]]))[1]  # noqa: E731
+    assert all(jnp.isfinite(jax.grad(f)(m)) for m in (-1.0, 0.0, 1.0))
+    g = jax.grad(lambda m: h(s(m, m), s(m, 0.0))["F_water"])(0.0)
+    assert jnp.isfinite(g)
+    with pytest.raises(ValueError, match="at least one"):
+        h()
+    with pytest.raises(ValueError, match="same components"):
+        h(s(1.0, 1.0), {"F_gas": 1.0, "T": 300.0, "P": 5e6})

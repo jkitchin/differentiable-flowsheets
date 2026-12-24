@@ -467,7 +467,7 @@ The smooth split upwinds the composition and stays differentiable when a flow re
 
 **Pressure** is an explicit function of the partial densities. Liquid components take up their own volume at constant density, $\alpha_L = \sum_{L} r_i/\rho_{L,i}$, and the gas fills the rest as a Peng-Robinson fluid [[2](#gas-raw-refs)] of molar volume $v = (1-\alpha_L)/\sum_G (r_i/M_i)$, with difflow's cubic equation of state and critical constants. Interaction parameters default to zero; pass `k_ij=` to set them. For a rich gas at 300 K the density is 2 to 4 % above GERG-2008 [[3](#gas-raw-refs)] between 40 and 80 bar (values from CoolProp).
 
-**Momentum** is the dry-gas balance with the density of the mixture. **Nodes** mix perfectly.
+**Momentum** is the dry-gas balance with the density of the mixture. **Nodes** mix perfectly, see [MixingHeader](#gas-op-mixingheader).
 
 (gas-raw-limits)=
 ### What is left out, and when it matters
@@ -489,7 +489,18 @@ Next steps, not implemented: slip in the transport itself (a drift-flux or two-f
 
 **Numerical dispersion.** A composition front moves at the flow velocity but spreads by about $D = u\,\Delta x/2 + u^2\,\Delta t/2$. With 10 cells and hourly steps a sharp front arrives smeared over hours. Component totals are exact on any grid.
 
-Verified in `tests/reference/raw_gas_check.py`: identity with the dry network for one component; every component conserved to 1e-15 in a closed loop; a tagged gas arriving after its residence time (within 1 %) with the width the dispersion formula gives; holdup against an independent solution of Taitel and Dukler's dimensionless equation; gradients through a flow reversal.
+Verified in `tests/reference/raw_gas_check.py`: identity with the dry network for one component; every component conserved to 1e-15 in a closed loop; a tagged gas arriving after its residence time (within 1 %) with the width the dispersion formula gives; holdup against an independent solution of Taitel and Dukler's dimensionless equation; gradients through a flow reversal; the header against hand calculations, inside a network and through a reversal.
+
+(gas-op-mixingheader)=
+### MixingHeader
+
+Perfect mixing where several lines meet, each free to reverse. With flows $m_a$ signed positive into the header and $w_a$ the composition at the far side of line $a$,
+
+$$\sum_a \left(m_a^+ w_{a,i} + m_a^- w_i\right) = 0, \qquad \sum_i w_i = 1,$$
+
+one balance per component except the last, which closes the sum. Splitting each flow into a positive and a negative part so that only inflows carry their own composition is the standard continuous formulation of mixing in gas networks [[8](#gas-raw-refs)]; there the split is a complementarity constraint for an optimizer, here it is the smooth split of the pipes, so composition and gradient are continuous through a reversal. Every node of a `RawGasNetwork` is such a header: read it with `network.composition(x, node)`.
+
+As a flowsheet unit it takes streams of component mass flows, all negative for a line drawing gas out, and returns the net flow at the mixed composition; `mix(flows, compositions)` works on arrays. No holdup, one pressure, and an outgoing line takes condensate and water in the same proportion as gas, which a real tee does not do. Example: `examples/89_gas_mixing_header.ipynb`, with a CO2 limit at the plant.
 
 (gas-raw-refs)=
 ### References
@@ -501,6 +512,7 @@ Verified in `tests/reference/raw_gas_check.py`: identity with the dry network fo
 5. H. D. Beggs, J. P. Brill, "A Study of Two-Phase Flow in Inclined Pipes", *Journal of Petroleum Technology* 25 (1973) 607-617. [doi:10.2118/4007-PA](https://doi.org/10.2118/4007-PA)
 6. R. H. Shea, J. Rasmussen, P. Hedne, D. Malnes, "Holdup predictions for wet-gas pipelines compared", *Oil & Gas Journal*, 19 May 1997. [Article](https://www.ogj.com/home/article/17241860/holdup-predictions-for-wet-gas-pipelines-compared)
 7. K. Minami, J. P. Brill, "Liquid Holdup in Wet-Gas Pipelines", *SPE Production Engineering* 2 (1987) 36-44. [doi:10.2118/14535-PA](https://doi.org/10.2118/14535-PA)
+8. G. Kim, C. Lourenco, D. Skipper, L. Xu, "Improved Mixing and Pressure Loss Formulations for Gas Network Optimization" (2025), Sec. 3. [arXiv:2501.11608](https://arxiv.org/abs/2501.11608)
 
 ---
 

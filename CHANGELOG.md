@@ -34,6 +34,10 @@ All notable changes to difflow are recorded here. The format follows
   component they are the dry-gas network to round-off. `stratified_holdup` (Taitel-Dukler) and
   `beggs_brill_holdup` estimate what slip would change. `examples/88_gas_raw_gas_pipe.ipynb`.
 
+- **Mixing header (#558).** `difflow_gas.MixingHeader`: perfect mixing of component streams from any number of
+  lines, each free to reverse, with composition and gradient continuous through the reversal. Every node of a
+  `RawGasNetwork` is one. `examples/89_gas_mixing_header.ipynb`.
+
 - **A slide deck on the debugger, `presentations/debugger/`** (Marp; `debugger.html` plays the recordings,
   `debugger.pdf` shows their last frames). Step by step, with animated recordings of real `difflow debug`
   sessions (starting, stepping, the tear table, breakpoints, a NaN post mortem, `set tear`, the JSON protocol),

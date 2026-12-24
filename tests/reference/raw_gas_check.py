@@ -15,6 +15,9 @@
 5. The stratified-flow holdup against an independent solution of Taitel and
    Dukler's dimensionless equation, and how far the no-slip holdup is below it.
 6. Gradients through a transient with a flow reversal.
+7. The mixing header: two streams by hand; a line that reverses drops out of
+   the mixture with a continuous composition and gradient; and every node of a
+   solved network is such a header.
 """
 
 import jax
@@ -165,3 +168,40 @@ def test_gradient_through_reversal():
     fd = float(f(30.0 + h) - f(30.0 - h)) / (2 * h)
     print(f"AD {ad:.9f}, central difference {fd:.9f}")
     assert abs(ad / fd - 1) < 1e-5
+
+
+def test_header_by_hand_and_through_reversal():
+    h = dg.MixingHeader()
+    w = np.array([[0.90, 0.08, 0.02], [0.60, 0.35, 0.05], [0.10, 0.10, 0.80]])
+    got = h.mix(jnp.array([30.0, 10.0]), w[:2])
+    np.testing.assert_allclose(got, [0.825, 0.1475, 0.0275], atol=1e-8)
+    # line 3 goes from feeding the header to drawing from it
+    f = lambda m: h.mix(jnp.array([30.0, 10.0, m]), w)[2]  # noqa: E731
+    m = np.linspace(-1e-3, 1e-3, 2001)
+    v, g = jax.vmap(jax.value_and_grad(f))(m)
+    jump_v, jump_g = np.abs(np.diff(v)).max(), np.abs(np.diff(g)).max() / float(g.max())
+    print(f"across the reversal: largest step in w {jump_v:.1e}, in dw/dm {jump_g:.1e} of its range; "
+          f"slope {float(f(-1.0) - f(-2.0)):.1e} when drawing, "
+          f"{float(jax.grad(f)(1.0)):.5f} when feeding (by hand {(0.8 - f(1.0)) / 41:.5f})")
+    assert jump_g < 0.01 and abs(float(f(-1.0)) - 0.0275) < 1e-7
+    fd = np.gradient(np.asarray(v), m)
+    np.testing.assert_allclose(fd[5:-5], g[5:-5], atol=1e-3 * float(g.max()))
+
+
+def test_network_nodes_are_headers():
+    net = dg.GasNetwork({"a": ("1", "hub", "pipe"), "b": ("2", "hub", "pipe"), "c": ("hub", "3", "pipe"),
+                         "d": ("hub", "4", "pipe")}, dict.fromkeys("abcd", 1.0),
+                        {"1": 1.0, "2": 1.0, "3": -2.0, "4": 0.0})
+    rn = dg.RawGasNetwork(net, dict.fromkeys("abcd", dg.PipeGeometry(20e3, 0.4)), MIX,
+                          {"1": LEAN, "2": RICH, "4": {"methane": 1.0}}, n_cells=3)
+    h = dg.MixingHeader()
+    for s4 in (-8.0, 8.0):
+        x = rn.steady_state({"3": 45.0}, {"1": 20.0, "2": 10.0, "4": s4})
+        ends = jnp.stack([rn.flow(x, "a")[1], rn.flow(x, "b")[1], -rn.flow(x, "c")[0], -rn.flow(x, "d")[0]])
+        far = jnp.stack([rn.cell_composition(x, a)[i] for a, i in zip("abcd", (-1, -1, 0, 0))])
+        got = jnp.array(list(rn.composition(x, "hub").values()))
+        by_hand = (20 * MIX.fractions(LEAN) + 10 * MIX.fractions(RICH)
+                   + max(s4, 0) * MIX.fractions({"methane": 1.0})) / (30 + max(s4, 0))
+        d1, d2 = (float(jnp.abs(got - v).max()) for v in (h.mix(ends, far), by_hand))
+        print(f"line d at {s4:+.0f} kg/s: network node - header {d1:.1e}, - hand calculation {d2:.1e}")
+        assert d1 < 1e-8 and d2 < 1e-7

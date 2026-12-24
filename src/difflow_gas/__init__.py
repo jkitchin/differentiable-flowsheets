@@ -203,6 +203,7 @@ from difflow_gas.cases import GasCase, gaslib40
 # ---------------------------------------------------------------------
 
 from difflow_gas.raw_gas import (
+    MixingHeader,
     RawGasMixture,
     RawGasNetwork,
     RawGasPipe,
@@ -232,6 +233,7 @@ __all__ = [
     "GasCase",
     "gaslib40",
     # raw gas
+    "MixingHeader",
     "RawGasMixture",
     "RawGasNetwork",
     "RawGasPipe",
@@ -386,6 +388,8 @@ def register(registry):
          "Gas wells: rate limited by back-pressure deliverability"),
         ("AssociatedGasSource", AssociatedGasSource,
          "Gas produced with oil: planned rate with a flexibility band"),
+        ("MixingHeader", MixingHeader,
+         "Header: perfect mixing of component streams, each free to reverse"),
     ]:
         registry.register(
             name=name,
