@@ -31,7 +31,7 @@ Example:
     True
 """
 
-__version__ = "0.9.0"
+__version__ = "0.6.0"
 
 from difflow_water import chemistry, network, thermal, treatment, wastewater
 from difflow_water.chemistry import pitzer, seawater, speciation

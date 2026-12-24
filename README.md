@@ -32,7 +32,7 @@ A JAX-based framework for building and optimizing chemical process flowsheets wi
 
 ### Plugins
 
-Six domain plugins ship with difflow:
+Seven domain plugins ship with difflow:
 
 | | Plugin | Domain |
 |---|---|---|
