@@ -40,7 +40,7 @@ treatment (equations, parameters, references) is in
 | [`WaterPump`](unit-operations-water.md#op-waterpump) | palette | inlet → outlet | Isothermal, `V dP / eta` | Within 0.24 % of WaterTAP in the plant |
 | [`economics`](unit-operations-water.md#water-costing) | library | sizes, power, product flow → LCOW, SEC | WaterTAP 1.8.0 costing structure and defaults | LCOW within 0.16 % of WaterTAP |
 | [`network`: `WaterNetwork`, `NetworkModel`](unit-operations-water.md#water-network) | library | network, demands, leaks, settings → heads, pressures, flows | EPANET 2.2 equations, equation-oriented Newton; valves as complementarity (sharp or smooth); INP reader; extended-period simulation with controls | Within 2.7e-5 m (Net1, Net3) and 1.6e-3 m (ky10, 920 junctions) of EPANET 2.2; over 24 h / 7 days, tank levels within 1e-4 m (Net1) / 3.4e-2 m (Net3), statuses identical; chlorine within 0.01 mg/L, age 0.16 h (Net1); pump energy and differentiable speed schedules |
-| [`MVCDesalinator`, `mvc_performance`](unit-operations-water.md#op-mvcdesalinator) | palette | feed → distillate, brine | WaterTAP's single-stage MVC plant: evaporator, compressor, condenser, preheaters, pumps, costing; one Newton solve | Within 4e-7 of WaterTAP 1.8.0 on every output; its LCOW optimum reproduced with `jax.grad` + SLSQP (1e-7) |
+| [`MVCDesalinator`, `mvc_performance`](unit-operations-water.md#op-mvcdesalinator) | palette | feed → distillate, brine | WaterTAP's single-stage MVC plant: evaporator, compressor, condenser, preheaters, pumps, costing; one Newton solve | With `vapor_model="watertap"`, within 4e-7 of WaterTAP 1.8.0 on every output; its LCOW optimum reproduced with `jax.grad` + SLSQP (1e-7) |
 | [`MEDDesalinator`, `med_performance`](unit-operations-water.md#op-meddesalinator) | palette | feed → distillate, brine | Parallel-feed MED: per-effect mass, salt and energy balances on Sharqawy properties | No WaterTAP counterpart; balances only (no fitted coefficients) |
 | [`ActivatedSludgePlant`, `activated_sludge_plant`](unit-operations-water.md#op-activatedsludgeplant) | palette | influent → effluent, wastage | BSM1: ASM1 reactors + Takács settler, steady state, one equation set | BSM1 report Tables 6-7 within 3.2e-3 (printed digits); WaterTAP's BSM1 example within 1.3e-7 |
 | [`AnaerobicDigester`, `anaerobic_digester`](unit-operations-water.md#op-anaerobicdigester) | palette | influent → effluent, biogas | ADM1 as implemented for BSM2 (Rosen & Jeppsson 2006), algebraic pH, steady state | Their 13-digit verification case within 1.7e-7; WaterTAP's ADM1 example within 2.5e-4 |
@@ -71,8 +71,11 @@ still differentiable.
   unverified against their papers.
 - **Scaling**: the Pitzer equations are checked against their source and
   the numbers against PHREEQC; the parameters themselves are PHREEQC's.
-- **MVC**: equal to WaterTAP's model to 4e-7: an implementation check
-  (same equations, same properties), not a plant validation. MED rests on
+- **MVC**: with `vapor_model="watertap"`, equal to WaterTAP's model to 4e-7:
+  an implementation check (same equations, same properties), not a plant
+  validation. The default treats the compressed vapor as superheated instead;
+  its isentropic work is within 0.5 % of steam tables, where WaterTAP's is
+  about 20 % low at the same pressure ratio. MED rests on
   mass and energy balances only and has not been cross-checked.
 - **Costs**: WaterTAP's default parameters, a benchmark convention, not a
   cost estimate for a real plant.

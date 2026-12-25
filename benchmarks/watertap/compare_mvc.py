@@ -18,7 +18,9 @@ Two checks:
 Writes ``mvc_comparison.md``. A hand-run cross-check, not a test.
 
 WaterTAP's example fixes the preheaters' IDAES ``deltaP = +7 kPa`` (a
-pressure gain), so difflow is run with ``hx_dP = -7e3`` to match it.
+pressure gain), so difflow is run with ``hx_dP = -7e3`` to match it. Likewise
+``vapor_model="watertap"``: difflow's default treats the compressed vapor as
+superheated, WaterTAP gives it the saturated-vapor enthalpy.
 """
 
 from __future__ import annotations
@@ -53,7 +55,7 @@ def _params(i, **kw):
                 pressure_ratio=i["pressure_ratio"], A_hx_distillate=i["A_hx_distillate"],
                 A_hx_brine=i["A_hx_brine"], compressor_efficiency=i["compressor_efficiency"],
                 U_evaporator=i["U_evaporator"], U_hx=i["U_hx"], hx_dP=-7e3,
-                mode="fixed_pressure_ratio")
+                mode="fixed_pressure_ratio", vapor_model="watertap")
     base.update(kw)
     return MVCParams(**base)
 

@@ -39,6 +39,7 @@ step, which gives implicit-function gradients. Isothermal.
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass
 from functools import partial
 
@@ -56,6 +57,14 @@ from difflow_water.streams import SALT, WATER
 # Bartholomew & Mauter (2019) Eq. 6 as coded in WaterTAP 1.8.0 (unverified):
 # D = d0 + d1 w + d2 w^2 + d3 w^3 + d4 w^4, w = salt mass fraction, 25 C.
 _DIFFUS = (1.51e-9, -2.00e-9, 3.01e-8, -1.22e-7, 1.53e-7)
+
+
+class ROPressureDropWarning(UserWarning):
+    """The feed-channel pressure drop used up the RO feed's driving pressure.
+
+    The usual cause is a train-scale ``area`` on the default ``width``, which
+    makes one very long channel.
+    """
 
 
 def diffusivity_nacl(S) -> Array:
@@ -148,8 +157,12 @@ class ROStageParams(ParamsMixin):
         A_w: Water permeability coefficient (m/(s Pa)); WaterTAP's ``A_comp``.
         B: Salt permeability coefficient (m/s); WaterTAP's ``B_comp``.
         area: Membrane area of the stage (m^2).
-        width: Feed-channel width (m); the channel length is ``area/width``.
-            Used only by the channel correlations.
+        width: Total feed-channel width (m) of all the leaves in parallel;
+            the channel length is ``area/width``. Used only by the channel
+            correlations. The default suits a single element: for a train,
+            scale it with the number of parallel vessels so that
+            ``area/width`` stays the length of a pressure vessel (about
+            6-8 m of elements).
         permeate_pressure: Permeate pressure (Pa).
         k: Feed-side mass-transfer coefficient (m/s); None to compute it from
             the spacer-filled channel correlations.
@@ -257,7 +270,14 @@ class ROStage:
             (feed-side pressure change, Pa, negative), ``flux_mass_water_avg``
             (kg/(m^2 s)), ``max_cp_modulus``, ``Re_in``/``Re_out`` (when the
             channel is modelled), ``min_driving_pressure`` (``P - P_p -
-            pi_m``, Pa, at the outlet) and ``profile``. With
+            pi_m``, Pa, at the outlet), ``pressure_feasible`` and
+            ``profile``. ``pressure_feasible`` is False when the
+            feed-channel pressure drop used up the driving pressure the feed
+            came with (outlet pressure below the permeate's, or
+            ``min_driving_pressure`` negative for a feed above its osmotic
+            pressure): the geometry is then unsuited to the feed and an
+            :class:`ROPressureDropWarning` is issued (not under ``jit`` or
+            ``grad``, where the flag is traced). With
             ``scaling=True`` also ``SI_concentrate`` and ``SI_wall_outlet``
             (dict of saturation indices per mineral) and ``pH_concentrate``,
             ``pH_wall_outlet``: every solute is taken as rejected alike
@@ -282,11 +302,33 @@ class ROStage:
         totals = None if p.feed_totals is None else {k: f64(v) for k, v in p.feed_totals.items()}
         out = _run_stage(x, num, static)
         T = x[3]
+        _warn_pressure(out["info"], x[2], num)
         if p.scaling:
             _scaling(out["info"], totals, num["feed_pH"], T)
         conc = make_stream({WATER: out["mwc"] / MW_WATER, SALT: out["msc"] / MW_SEA_SALT}, T, out["Pc"])
         perm = make_stream({WATER: out["mwp"] / MW_WATER, SALT: out["msp"] / MW_SEA_SALT}, T, num["Pp"])
         return conc, perm, out["info"]
+
+
+def _warn_pressure(info, P0, num):
+    """Warn when the channel's pressure drop is infeasible (concrete values only)."""
+    try:
+        if bool(info["pressure_feasible"]):
+            return
+        drop, P0, Pp, length = (float(v) for v in (
+            -info["deltaP"], P0, num["Pp"], num["area"] / num["width"]))
+    except (jax.errors.ConcretizationTypeError, jax.errors.TracerArrayConversionError):
+        return  # under jit/grad: the flag is in info
+    except (TypeError, ValueError):
+        return  # batched inputs: read info["pressure_feasible"]
+    effect = ("takes it below the permeate pressure: the results are not meaningful"
+              if P0 - drop <= Pp else
+              "leaves no driving pressure at the outlet: the end of the membrane makes no water")
+    warnings.warn(
+        f"the RO feed channel loses {drop / 1e5:.3g} bar of a {P0 / 1e5:.3g} bar feed, which {effect}. "
+        f"area/width gives a {length:.3g} m channel; width is the total width of the leaves in parallel, so scale it with "
+        "the number of parallel vessels, or set pressure_drop to 'none' or a number (Pa).",
+        ROPressureDropWarning, stacklevel=3)
 
 
 def _channel(m_tot, S, T, num, module_type):
@@ -346,6 +388,10 @@ def _run_stage(x, num, static):
     S_c = msc / (mwc + msc)
     vol_f = (mw0 + ms0) / sw.density(T, S_f)
     vol_p = (mwp + msp) / sw.density(T, S_p)
+    min_driving = Pc - Pp - sw.osmotic_pressure(T, flux["S_m"][-1])
+    # a feed below its own osmotic pressure is not the channel's doing
+    driven = P0 - Pp > sw.osmotic_pressure(T, S_f)
+    lost = (Pc < P0) & ((Pc <= Pp) | (driven & (min_driving < 0.0)))
     info = {
         "recovery_mass_water": mwp / mw0,
         "recovery_vol": vol_p / vol_f,
@@ -356,7 +402,8 @@ def _run_stage(x, num, static):
         "deltaP": Pc - P0,
         "flux_mass_water_avg": mwp / area,
         "max_cp_modulus": jnp.max(flux["cp_modulus"]),
-        "min_driving_pressure": Pc - Pp - sw.osmotic_pressure(T, flux["S_m"][-1]),
+        "min_driving_pressure": min_driving,
+        "pressure_feasible": ~lost,
         "permeate_flow_vol": vol_p,
         "profile": {
             "area": jnp.linspace(0.0, 1.0, n_steps + 1) * area,

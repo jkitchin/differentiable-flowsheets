@@ -6,6 +6,20 @@ All notable changes to difflow are recorded here. The format follows
 
 ## [Unreleased]
 
+### Breaking
+
+- **Every default `MVCDesalinator` / `mvc_performance` result moves (#562).** The compressed vapor is now treated as
+  superheated (`c_p = gamma/(gamma-1) R/M_w`). It used to get the saturated-vapor enthalpy at its own temperature,
+  WaterTAP's convention, which put the compressor work about 20 % below steam tables at a given pressure ratio; the
+  isentropic work is now within 0.5 % of IAPWS-IF97. In the default mode the solved pressure ratio falls and the
+  evaporator grows. `MVCParams(vapor_model="watertap")` gives the old results and the agreement with WaterTAP.
+
+### Added
+
+- **`ROPressureDropWarning` and `info["pressure_feasible"]` on `ROStage` (#563).** A feed-channel pressure drop that
+  uses up the feed's driving pressure is now reported instead of returning a plausible-looking recovery. The usual
+  cause is a train-scale `area` on the default 5 m `width`, which is the total width of the leaves in parallel.
+
 ## [0.6.0] - 2026-12-24
 
 ### Breaking

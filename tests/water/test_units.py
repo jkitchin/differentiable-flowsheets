@@ -1,5 +1,7 @@
 """ROStage, PressureExchanger and WaterPump: smoke, gradient, input validation."""
 
+import warnings
+
 import jax
 import jax.numpy as jnp
 import pytest
@@ -36,6 +38,20 @@ def test_ro_stage_below_osmotic_pressure_is_finite():
     """No driving force (feed below the osmotic pressure): zero flux, still finite."""
     _, perm, info = dw.ROStage(dw.ROStageParams(**RO, k=5e-5))(_feed(P=10e5))
     assert jnp.isfinite(perm["F_H2O"]) and jnp.isfinite(info["salinity_permeate"])
+
+
+def test_ro_stage_warns_when_the_channel_uses_up_the_pressure():
+    """Train-scale area on the default width: flagged and warned, not silent (#563)."""
+    feed = dw.make_seawater_stream(flow_vol=0.01, salinity=0.035, P=66e5)
+    p = dw.ROStageParams(A_w=2.78e-12, B=1e-8, area=700.0, k=3e-5, n_steps=10)
+    with pytest.warns(dw.ROPressureDropWarning, match="width"):
+        _, _, info = dw.ROStage(p)(feed)
+    assert not bool(info["pressure_feasible"])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", dw.ROPressureDropWarning)
+        assert bool(dw.ROStage(p.update(pressure_drop="none"))(feed)[2]["pressure_feasible"])
+        g = jax.grad(lambda a: dw.ROStage(p.update(area=a))(feed)[2]["recovery_mass_water"])(700.0)
+    assert jnp.isfinite(g)
 
 
 def test_ro_stage_needs_seawater_species():

@@ -254,7 +254,8 @@ coded in WaterTAP 1.8.0 (`membrane_channel_base.py`):
 | pressure gradient | `dP/dx = -f rho u^2 / (2 d_h)` | Darcy-Weisbach | |
 
 **Parameters** (`ROStageParams`): `A_w` (m/(s Pa)), `B` (m/s), `area`
-(m^2), `width` (m; length = area/width), `permeate_pressure` (Pa), `k`
+(m^2), `width` (m; total width of all the leaves in parallel, length =
+area/width), `permeate_pressure` (Pa), `k`
 (m/s, or None to compute it), `pressure_drop` (`"none"`, `"calculated"` or
 a fixed total in Pa), `module_type`, `channel_height` (m),
 `spacer_porosity`, `n_steps` (RK4 steps, default 40).
@@ -264,7 +265,18 @@ a fixed total in Pa), `module_type`, `channel_height` (m),
 `_permeate`, `deltaP`, `flux_mass_water_avg`, `max_cp_modulus`,
 `min_driving_pressure` (outlet `P - P_p - pi_m`; near zero the stage is at
 its osmotic limit and needs more `n_steps`), `permeate_flow_vol`,
-`Re_in`/`Re_out`, and a `profile` along the area.
+`Re_in`/`Re_out`, `pressure_feasible`, and a `profile` along the area.
+
+**Channel width at train scale.** The default `width = 5` m suits a single
+element. With the calculated pressure drop, a stage of hundreds of m^2 on that
+width is one channel over 100 m long: 700 m^2 fed 0.01 m^3/s at 66 bar
+"loses" 1811 bar. Scale `width` with the number of parallel vessels so that
+`area/width` stays the length of a pressure vessel (about 6-8 m of
+elements), or pass `pressure_drop="none"` or a number. When the drop uses up
+the driving pressure the feed came with (outlet pressure below the
+permeate's, or `min_driving_pressure` negative for a feed above its osmotic
+pressure), `pressure_feasible` is False and an `ROPressureDropWarning` is
+issued. Under `jit` or `grad` only the flag is available.
 
 ```python
 ro = dw.ROStage(dw.ROStageParams(A_w=4.2e-12, B=3.5e-8, area=50.0))
@@ -959,7 +971,7 @@ Added to `difflow_water.seawater` for the evaporators:
 | `vapor_pressure_water(T)` | [S1] Eq. 53 (Hyland-Wexler), full coefficients of [S2] Eq. 5 via WaterTAP | Eq. 53 content verified at its printed digits; full digits (unverified) |
 | `vapor_pressure(T, S)` | `p_w exp(B1 s + B2 s^2)`, [S2] Eq. 6 via WaterTAP | (unverified) |
 | `boiling_point_elevation(T, S)` | [S1] Eq. 36 | content verified |
-| `vapor_enthalpy(T, P)` | `h_w(T, P) + h_fg(T)`: WaterTAP's water property package (ideal-gas vapor) | convention |
+| `vapor_enthalpy(T, P)` | `h_w(T, P) + h_fg(T)`: WaterTAP's water property package; the enthalpy of *saturated* vapor at `T`, not for superheated vapor (see [MVC](op-mvcdesalinator)) | convention |
 
 (op-mvcdesalinator)=
 ### MVCDesalinator
@@ -974,7 +986,7 @@ side), brine and distillate pumps.
 | Part | Equations |
 |---|---|
 | Evaporator | brine and vapor at `T_b`; brine at `p_sw(T_b, S_b)`; `Q + H_feed = H_brine + H_vapor`; `Q = U A LMTD` with `dT_in = T_compressed - T_b`, `dT_out = T_condensate - T_b` |
-| Compressor | `P_out = r P_in`; `T_s = T_in r^(1-1/gamma)`, `gamma = 1.3`; `eta (h_out - h_in) = h_s - h_in` |
+| Compressor | `P_out = r P_in`; `T_s = T_in r^(1-1/gamma)`, `gamma = 1.3`; `eta (h_out - h_in) = h_s - h_in`; `h_out - h_in = c_p (T_out - T_in)`, `c_p = gamma/(gamma-1) R/M_w` (default; see below) |
 | Condenser | complete condensation at the compressor pressure, `m_v (h_v,in - h_l,out) = Q` |
 | Preheaters | countercurrent, `Q = U A LMTD`, Chen's `LMTD = (dT1 dT2 (dT1 + dT2)/2)^(1/3)` |
 | Pumps | isothermal, `W = V dP / eta` |
@@ -994,9 +1006,35 @@ absorbs, and most designs are then unphysical: the condensate would be
 hotter than saturation (WaterTAP: infeasible) or colder than the brine.
 `info` reports `condensate_subcooling`, `evaporator_dT_out` and
 `feasible`. Preheater areas are absolute and must be sized to the feed:
-WaterTAP's optimum is about 4.5 and 3.9 m^2 per kg/s of feed. Oversized
+WaterTAP's optimum is about 4.5 and 3.9 m^2 per kg/s of feed (3.7 and 3.4
+with the default vapor model). Oversized
 preheaters leave too little work for the compressor, and the
 saturated-condensate solution is then infeasible too.
+
+**Compressed vapor (`vapor_model`).** The vapor leaves the compressor tens
+of kelvin above saturation. The default, `"superheated"`, gives it the
+ideal-gas heat capacity that belongs to the isentropic temperature relation,
+`gamma/(gamma-1) R/M_w` = 2.00 kJ/(kg K) at `gamma = 1.3`, starting from the
+enthalpy at the compressor inlet. `"watertap"` is WaterTAP's convention, the
+saturated-vapor enthalpy at the outlet temperature, which rises by only
+1.6-1.7 kJ/(kg K). Isentropic work compared with steam tables (IAPWS-IF97,
+from the `iapws` Python package), vapor at 75 C and 37 kPa:
+
+| Pressure ratio | `"superheated"` (kJ/kg) | IAPWS-IF97 (kJ/kg) | `"watertap"` (kJ/kg) |
+|---|---|---|---|
+| 1.4 | 56.2 | 55.9 | 45.7 |
+| 1.6 | 79.8 | 79.4 | 63.7 |
+| 1.6843 | 89.0 | 88.6 | 70.4 |
+| 1.8 | 101.2 | 100.7 | 79.1 |
+
+So at a given pressure ratio WaterTAP's compressor work is about 20 % low.
+The effect on a plant is different, because the energy balance sets how much
+work it absorbs: at a fixed design, the saturated-condensate mode answers
+with a lower pressure ratio, a lower condensing temperature and a larger
+evaporator, and the SEC hardly moves. Re-optimized over
+the preheater areas (notebook 73), WaterTAP's example goes from SEC 22.1 to
+24.6 kWh/m^3 and from LCOW 4.52 to 5.00 USD/m^3, both 11 % higher, with
+preheaters of about 3.7 and 3.4 m^2 per kg/s of feed.
 
 (op-meddesalinator)=
 ### MEDDesalinator
@@ -1029,7 +1067,7 @@ heats each effect's feed from `T_feed` inside the effect, which costs GOR
 (its own build, operating conditions and initialization): its LCOW
 optimum, and a simulation at a lower pressure ratio (1.58, preheaters 199 /
 174 m^2). `compare_mvc.py` runs difflow on the same inputs with
-`mode="fixed_pressure_ratio"`, and repeats the optimization (SLSQP with
+`mode="fixed_pressure_ratio"` and `vapor_model="watertap"`, and repeats the optimization (SLSQP with
 `jax.grad`, WaterTAP's bounds) from the simulation design.
 
 Largest relative difference over every reported output (evaporator area,
@@ -1048,6 +1086,11 @@ simulation point.
 
 What the comparison taught:
 
+- **Compressed vapor.** Agreement with WaterTAP says nothing about a shared
+  convention: both codes had the compressor work about 20 % low at a given
+  pressure ratio. difflow's default is now the superheated-vapor enthalpy
+  ([MVCDesalinator](op-mvcdesalinator)); the comparison passes
+  `vapor_model="watertap"`.
 - **Currency year.** WaterTAP's example sets `base_currency = USD_2020`
   after its costs are built, so its results are in its default USD 2018;
   difflow's `MVCCostingParams.base_year` defaults to 2018 to match (with
@@ -1153,7 +1196,7 @@ behind it. The plant-level studies are notebooks 70-76.
 | seawater properties | 77 | TEOS-10 (GSW reference code) | within Sharqawy's stated accuracy except the enthalpy rise (0.55 % vs 0.5 %); see [above](water-seawater-teos10) |
 | `ROStage`, `ROTrain` | 77 | WaterTAP RO1D; thermodynamic least work | within 0.3 %; plant SEC 2.5-2.7 times the least work |
 | `PressureExchanger`, `WaterPump` | 77 | WaterTAP; the defining identities | 0.02 % / 0.24 % in the plant |
-| `MVCDesalinator` | 77 | WaterTAP | 4e-7 |
+| `MVCDesalinator` | 77 | WaterTAP (`vapor_model="watertap"`); IAPWS-IF97 for the default's isentropic work | 4e-7; within 0.5 % |
 | `MEDDesalinator` | 77 | nothing published; mass and salt balances | balances close |
 | `Sedimentation` | 78 | the ideal-basin law, re-derived by tracking particles | equal at every depth |
 | `Filtration` | 78 | the removal law, re-derived slice by slice; Yao's efficiency as [F2] states it | equal to 2e-5 |
@@ -1182,7 +1225,7 @@ and much less if its zero-order library counts.
 | WaterTAP | difflow_water | Agreement |
 |---|---|---|
 | RO1D + pressure exchanger + pumps (`RO_with_energy_recovery`) | `ROStage`, `ROTrain`, `PressureExchanger`, `WaterPump`, `swro_performance` | within 0.3 % |
-| `mvc_single_stage` | `MVCDesalinator`, `mvc_performance` | 4e-7; LCOW optimum to 1e-7 |
+| `mvc_single_stage` | `MVCDesalinator`, `mvc_performance` | with `vapor_model="watertap"`, 4e-7; LCOW optimum to 1e-7 |
 | `GAC` (CPHSDM, fixed `k_f`/`D_s`) | `GACAdsorber` | 2e-14 |
 | `ASM1_flowsheet` (BSM1 layout) | `ActivatedSludgePlant`, `activated_sludge_plant` | 1.3e-7 |
 | `ADM1_flowsheet` | `AnaerobicDigester`, `anaerobic_digester` | 2.5e-4 |

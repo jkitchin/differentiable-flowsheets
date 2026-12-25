@@ -34,6 +34,10 @@ Notes for Claude Code, loaded when working in this directory. The plan is
   WaterTAP's default. The spiral-wound `6.23 Re^-0.3` gave 2-14 % different
   pressure drops in the comparison; do not make it the default without
   saying so in the docs.
+- `ROStage` never returns a used-up channel pressure silently:
+  `info["pressure_feasible"]` and `ROPressureDropWarning` (#563; checked
+  outside the jit, skipped on tracers). A feed below its own osmotic
+  pressure is not flagged: that is not the channel's doing.
 - The local flux solve is bisection + `_implicit_step` (first-order implicit
   gradients). Keep the salt-flux quadratic in its stable form
   `2c / (b + sqrt(b^2 + 4c))`; it is exact at `J_w = 0`.
@@ -99,7 +103,10 @@ Notes for Claude Code, loaded when working in this directory. The plan is
   put Net3's node 10 at 100 % a step early.
 
 - Thermal (`thermal/`): `mvc_performance` is WaterTAP 1.8.0's
-  `mvc_single_stage`, equation for equation; rerun `make watertap-compare`
+  `mvc_single_stage`, equation for equation, except that the default
+  `vapor_model="superheated"` replaces its saturated-vapor enthalpy at the
+  compressor outlet (about 20 % low work vs IAPWS-IF97 at a given ratio,
+  #562); the comparison passes `vapor_model="watertap"`. Rerun `make watertap-compare`
   after a change (current state: 4e-7 on every output, optimum to 1e-7).
   Three WaterTAP quirks are matched on purpose and documented: costs in
   USD 2018 (the example sets USD_2020 after costing, which does nothing),

@@ -35,13 +35,14 @@ class MVCDesalinator:
     equations = [
         r"Q + H_{feed} = H_{brine} + H_{vap},\qquad Q = U A\,\mathrm{LMTD}",
         r"P_{out} = r P_{in},\quad T_s = T_{in} r^{1 - 1/\gamma},\quad \eta (h_{out} - h_{in}) = h_s - h_{in}",
+        r"h_{out} - h_{in} = \frac{\gamma}{\gamma - 1}\frac{R}{M_w}\,(T_{out} - T_{in})\qquad \text{(superheated vapor)}",
         r"m_v (h_{v,out} - h_{l}(T_c)) = Q\qquad \text{(complete condensation)}",
         r"\mathrm{LMTD} \approx \left(\Delta T_1 \Delta T_2 \tfrac{\Delta T_1 + \Delta T_2}{2}\right)^{1/3}\ \text{(Chen)}",
     ]
     assumptions = [
-        "WaterTAP 1.8.0 mvc_single_stage layout and equations; steady state.",
+        "WaterTAP 1.8.0 mvc_single_stage layout; its equations except the compressed vapor's enthalpy; steady state.",
         "Brine and vapor leave the evaporator at the brine temperature; brine at its vapor pressure.",
-        "Compressor isentropic temperature from gamma = 1.3 (ideal gas).",
+        "Compressor isentropic temperature from gamma = 1.3 (ideal gas); superheated vapor with the c_p gamma implies.",
         "Brine temperature and preheater areas are inputs; evaporator area is computed.",
         "Pressure ratio solved for saturated condensate (default) or given (mode='fixed_pressure_ratio').",
     ]
@@ -57,7 +58,7 @@ class MVCDesalinator:
                        "U_evaporator": "W/(m^2 K)", "A_hx_distillate": "m^2",
                        "A_hx_brine": "m^2", "U_hx": "W/(m^2 K)", "feed_pump_dP": "Pa",
                        "hx_dP": "Pa", "distillate_pump_dP": "Pa", "pump_efficiency": "-",
-                       "brine_outlet_pressure": "Pa", "mode": "-"}
+                       "brine_outlet_pressure": "Pa", "mode": "-", "vapor_model": "-"}
     numerical_method = "Newton on the plant's 8 coupled balances (optimistix; implicit gradients)."
     outlet_roles = ["distillate", "brine"]
 

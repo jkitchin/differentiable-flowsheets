@@ -53,6 +53,7 @@ from difflow_water.flowsheets import build_swro_flowsheet, swro_performance
 from difflow_water.membranes import (
     PressureExchanger,
     PressureExchangerParams,
+    ROPressureDropWarning,
     ROStage,
     ROStageParams,
     ROTrain,
@@ -119,7 +120,7 @@ __all__ = [
     "stream_density", "volumetric_flow", "concentration_mg_per_L", "combine_seawater",
     "to_watertap_state", "from_watertap_state",
     # units
-    "ROStage", "ROStageParams", "local_flux", "ROTrain", "ROTrainParams",
+    "ROStage", "ROStageParams", "ROPressureDropWarning", "local_flux", "ROTrain", "ROTrainParams",
     "PressureExchanger", "PressureExchangerParams",
     "WaterPump", "WaterPumpParams",
     "MVCDesalinator", "MVCParams", "MVCCostingParams", "mvc_performance",

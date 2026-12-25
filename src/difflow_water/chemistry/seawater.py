@@ -399,7 +399,10 @@ def vapor_enthalpy(T, P=P_REF) -> Array:
 
     WaterTAP's water property package convention: the vapor is treated as an
     ideal gas whose enthalpy is that of saturated vapor at the same
-    temperature (superheat changes it only through T).
+    temperature (superheat changes it only through T). Its slope is about
+    1.6-1.7 kJ/(kg K), where superheated steam has c_p of about 2.0: do not use
+    it for the enthalpy rise of a compressor
+    (:mod:`difflow_water.thermal.mvc` has its own).
     """
     return enthalpy_water(T, P) + latent_heat_water(T)
 

@@ -54,6 +54,16 @@ def test_mvc_rejects_unknown_mode():
         dw.mvc_performance(_mvc_feed(), dw.MVCParams(mode="bogus"))
 
 
+def test_mvc_rejects_unknown_vapor_model():
+    with pytest.raises(ValueError, match="vapor_model"):
+        dw.mvc_performance(_mvc_feed(), dw.MVCParams(vapor_model="bogus"))
+
+
+def test_mvc_watertap_vapor_model_runs():
+    out = dw.mvc_performance(_mvc_feed(), dw.MVCParams(vapor_model="watertap"))
+    assert bool(out["converged"]) and jnp.isfinite(out["compressor_work"])
+
+
 def test_mvc_unit_outlets():
     dist, brine, info = dw.MVCDesalinator(dw.MVCParams())(_mvc_feed())
     assert {"F_H2O", "F_TDS", "T", "P"} <= set(dist) and {"F_H2O", "F_TDS"} <= set(brine)

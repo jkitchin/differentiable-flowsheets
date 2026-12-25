@@ -2,7 +2,7 @@
 
 The plant is WaterTAP 1.8.0's ``flowsheets/mvc/mvc_single_stage.py``
 layout, equation for equation, so the two compare (``benchmarks/watertap/
-mvc.py``):
+mvc.py``), except the enthalpy of the compressed vapor (below):
 
     feed -> feed pump -> split (fraction = recovery) -> distillate preheater (cold)
                                                      -> brine preheater (cold)
@@ -20,7 +20,15 @@ El-Dessouky & Ettouney [D2] for MVC and [T1] for the plant layout):
   ``dT_out = T_condensate - T_b``);
 - compressor: ``P_out = r P_in``, isentropic outlet temperature
   ``T_s = T_in r^(1 - 1/gamma)`` with ``gamma = 1.3`` (WaterTAP's fixed
-  value; an ideal-gas approximation), ``eta (h_out - h_in) = h_s - h_in``;
+  value; an ideal-gas approximation), ``eta (h_out - h_in) = h_s - h_in``.
+  The compressed vapor is superheated: by default
+  (``vapor_model="superheated"``) ``h = h_in + c_p (T - T_in)`` with
+  ``c_p = gamma/(gamma - 1) R/M_w`` (2.00 kJ/(kg K) at ``gamma = 1.3``), the
+  ideal-gas heat capacity that belongs to the isentropic relation, so the
+  isentropic work is the ideal-gas one. WaterTAP takes the saturated-vapor
+  enthalpy at the outlet temperature instead (``vapor_model="watertap"``),
+  whose slope is about 1.6-1.7 kJ/(kg K): about 20 % less work at a given
+  pressure ratio (issue #562);
 - condenser: complete condensation at the compressor outlet pressure,
   ``m_v (h_vap,in - h_liq,out) = Q``; the condensate must not be hotter than
   saturation at that pressure (``condensate_subcooling >= 0``);
@@ -48,7 +56,8 @@ Default design values are those WaterTAP's example sets (50 % recovery,
 70-75 C brine, ...) with preheater areas near its optimum: design inputs,
 ILLUSTRATIVE. The preheater areas are absolute (WaterTAP's convention) and
 must be sized to the feed: WaterTAP's optimum is about 4.5 (distillate) and
-3.9 (brine) m^2 per kg/s of feed. Oversized preheaters leave too little
+3.9 (brine) m^2 per kg/s of feed (3.7 and 3.4 with the superheated vapor
+model). Oversized preheaters leave too little
 work for the compressor and the saturated-condensate solution has its
 condensate colder than the brine (``feasible`` False).
 """
@@ -107,6 +116,12 @@ class MVCParams(ParamsMixin):
             guess. ``"fixed_pressure_ratio"``: WaterTAP's simulation degrees
             of freedom; a design is physical only if
             ``condensate_subcooling >= 0`` and ``evaporator_dT_out > 0``.
+        vapor_model: Enthalpy of the compressed vapor. ``"superheated"``
+            (default): ideal-gas heat capacity ``gamma/(gamma - 1) R/M_w``
+            from the compressor inlet. ``"watertap"``: WaterTAP's saturated-
+            vapor enthalpy at the outlet temperature, which gives about 20 %
+            too little compressor work at a given pressure ratio; for
+            comparison with WaterTAP.
     """
 
     recovery: float | Array = 0.5
@@ -124,6 +139,7 @@ class MVCParams(ParamsMixin):
     pump_efficiency: float | Array = 0.8
     brine_outlet_pressure: float | Array = 101325.0
     mode: str = "saturated_condensate"
+    vapor_model: str = "superheated"
 
 
 @dataclass(repr=False)
@@ -191,6 +207,11 @@ def _mvc_state(p: MVCParams, mw_f, ms_f, T_f, P_f):
     def compressor(pr):
         P_co = pr * P_b
         T_s = T_b * pr ** (1.0 - 1.0 / p.gamma)
+        if p.vapor_model == "superheated":
+            # ideal gas with the c_p that gamma implies: h_co - h_vb = c_p (T_co - T_b)
+            T_co = T_b + (T_s - T_b) / p.compressor_efficiency
+            cp_v = p.gamma / (p.gamma - 1.0) * sw.R_GAS / MW_WATER
+            return P_co, h_vb + cp_v * (T_co - T_b), T_co
         h_s = sw.vapor_enthalpy(T_s, P_co)
         h_co = h_vb + (h_s - h_vb) / p.compressor_efficiency
         T_co = _temperature(lambda T: sw.vapor_enthalpy(T, P_co), h_co, T_s + 10.0)
@@ -288,6 +309,8 @@ def mvc_performance(feed: Stream, params: MVCParams | None = None,
     p = params or MVCParams()
     if p.mode not in ("saturated_condensate", "fixed_pressure_ratio"):
         raise ValueError("mode must be 'saturated_condensate' or 'fixed_pressure_ratio'")
+    if p.vapor_model not in ("superheated", "watertap"):
+        raise ValueError("vapor_model must be 'superheated' or 'watertap'")
     c = costing or MVCCostingParams()
     g = (global_costing or CostingParams()).update(electricity_cost=c.electricity_cost)
     mw_f, ms_f = mass_flows(feed)

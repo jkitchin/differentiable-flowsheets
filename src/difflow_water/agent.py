@@ -45,7 +45,10 @@ compare with WaterTAP."""
 SOLVER_NOTES = """\
 The RO stage is integrated with fixed-step RK4 along its area (n_steps,
 default 40); near the osmotic limit (outlet driving pressure near zero, see
-info['min_driving_pressure']) raise n_steps. The pressure exchanger draws
+info['min_driving_pressure']) raise n_steps. width is the total width of the
+leaves in parallel (default 5 m: one element); scale it with area so that
+area/width stays about 6-8 m, or the calculated pressure drop can exceed the
+feed pressure (info['pressure_feasible'] False, ROPressureDropWarning). The pressure exchanger draws
 the brine's volume from its feed; the feed must carry at least that volume
 (bypass_fraction >= 0). With pressure-exchanger mixing the concentrate loop
 is a real recycle; with mixing = 0 one pass is exact. Saturation indices are
@@ -53,8 +56,10 @@ at 1 atm and assume equal rejection of all solutes; pH_macinnes is the scale
 PHREEQC uses. MVC: the default mode solves the compressor pressure ratio
 for saturated condensate; with mode="fixed_pressure_ratio" most designs are
 unphysical, so check info['feasible'] (condensate_subcooling >= 0,
-evaporator_dT_out > 0). Size the preheater areas to the feed (about 4.5 and
-3.9 m^2 per kg/s at WaterTAP's optimum). The BSM1 plant as a sequential
+evaporator_dT_out > 0). vapor_model="watertap" reproduces WaterTAP, whose
+compressor work is about 20 % low at a given pressure ratio. Size the preheater areas to the feed (about 4.5 and
+3.9 m^2 per kg/s at WaterTAP's optimum, 3.7 and 3.4 with the default vapor
+model). The BSM1 plant as a sequential
 Flowsheet (build_bsm1_flowsheet) does not converge from default tear guesses
 (the sludge recycle gain is near one; Anderson finds autotroph washout):
 use activated_sludge_plant or pass its states as tear_initial. ADM1 has a
