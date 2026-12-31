@@ -166,3 +166,38 @@ def test_nonfinite_samples(valid):
     assert bool(data) == (valid == 4)
     if valid == 3:
         assert "Only 3 valid" in str(caught[1].message)
+
+
+def test_strict_missing_species_and_mass():
+    calc = FakeGlennCalculator()
+    with pytest.raises(ValueError, match="Nonexistium.*species not found"):
+        import_species_data(["O2", "Nonexistium"], calc=calc, strict=True)
+    calc._DB = {"O2": dict(calc._DB["O2"], molecular_weight=None)}
+    with pytest.raises(ValueError, match="O2.*no molecular weight"):
+        import_species_data("O2", calc=calc, strict=True)
+    with pytest.warns(UserWarning, match="O2.*no molecular weight"):
+        assert import_species_data("O2", calc=calc) == {}
+
+
+def test_strict_cause_and_connection_ownership(monkeypatch):
+    class Broken(FakeGlennCalculator):
+        def calculate_properties(self, species_id, temperature):
+            raise TypeError("unexpected interface")
+
+    calc = Broken()
+    monkeypatch.setattr("difflow.pyglenn_import._lazy_calculator_cls", lambda: lambda: calc)
+    with pytest.raises(ValueError, match="O2.*300 K.*TypeError") as caught:
+        import_species_data("O2", strict=True)
+    assert isinstance(caught.value.__cause__.__cause__, TypeError)
+    assert not calc._connected
+    with calc:
+        with pytest.warns(UserWarning, match="unexpected interface"):
+            assert import_species_data("O2", calc=calc) == {}
+        assert calc._connected
+
+
+def test_strict_nonfinite():
+    calc = TypedCalculator()
+    calc.calculate_properties = lambda sid, t: {"cp": np.inf}
+    with pytest.raises(ValueError, match="O2.*non-finite Cp at 300 K"):
+        import_species_data("O2", calc=calc, strict=True)

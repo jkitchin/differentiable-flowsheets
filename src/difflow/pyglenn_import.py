@@ -231,7 +231,7 @@ def _source(calc):
     return type(calc).__name__
 
 
-def _fit_glenn(calc, species_id, name, lo, hi, count):
+def _fit_glenn(calc, species_id, name, lo, hi, count, strict):
     # Injected calculators do not require the optional package to be installed.
     outside = getattr(sys.modules.get("pyglenn"), "TemperatureOutOfRangeError", ())
     temperatures, values = [], []
@@ -251,6 +251,8 @@ def _fit_glenn(calc, species_id, name, lo, hi, count):
         except Exception as exc:
             raise ValueError(f"Cp at {t:g} K: {type(exc).__name__}: {exc}") from exc
         if not np.isfinite(cp):
+            if strict:
+                raise ValueError(f"non-finite Cp at {t:g} K")
             invalid += 1
             continue
         temperatures.append(float(t))
@@ -269,6 +271,7 @@ def import_species_data(
     n_fit_points: int = 8,
     boiling_points: dict[str, float] | None = None,
     critical_temps: dict[str, float] | None = None,
+    strict: bool = False,
 ) -> dict[str, SpeciesData]:
     """Import ideal-gas species data from NASA Glenn (pyglenn) as SpeciesData.
 
@@ -283,6 +286,8 @@ def import_species_data(
         T_fit_range: ``(T_lo, T_hi)`` window (K) for the Cp cubic fit.
         n_fit_points: Number of Cp samples across the window.
         boiling_points: Optional ``{name: Tb}`` (K) to estimate Hvap/Antoine.
+        strict: Raise ValueError on the first failed species or non-finite Cp.
+            Out-of-range temperatures may still be skipped if four samples remain.
         critical_temps: Optional ``{name: Tc}`` (K) to estimate Hvap/Antoine.
 
     Returns:
@@ -308,8 +313,7 @@ def import_species_data(
             try:
                 record = _resolve_record(c, name, phase)
                 if record is None:
-                    warnings.warn(f"pyglenn: species not found: '{name}'")
-                    continue
+                    raise ValueError("species not found")
 
                 species_id = _field(record, "id")
                 MW = _field(record, "molecular_weight", "mw", "MW", "molar_mass")
@@ -321,10 +325,11 @@ def import_species_data(
                     default=0.0,
                 )
                 if MW is None:
-                    warnings.warn(f"pyglenn: no molecular weight for '{name}'; skipping")
-                    continue
+                    raise ValueError("no molecular weight")
 
-                Cp_coeffs = _fit_glenn(c, species_id, name, T_lo, T_hi, n_fit_points)
+                Cp_coeffs = _fit_glenn(
+                    c, species_id, name, T_lo, T_hi, n_fit_points, strict
+                )
 
                 Tb = boiling_points.get(name)
                 Tc = critical_temps.get(name)
@@ -339,7 +344,10 @@ def import_species_data(
                     antoine_coeffs=antoine,
                     Hf=float(Hf),
                 )
-            except Exception as e:  # noqa: BLE001 - report and continue per species
-                warnings.warn(f"{_source(c)}: could not import '{name}': {e}")
+            except Exception as exc:
+                message = f"{_source(c)}: could not import '{name}': {type(exc).__name__}: {exc}"
+                if strict:
+                    raise ValueError(message) from exc
+                warnings.warn(message, stacklevel=2)
 
     return result
