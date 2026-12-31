@@ -59,6 +59,7 @@ Usage::
 from __future__ import annotations
 
 import contextlib
+import sys
 import warnings
 from typing import Any, Callable
 
@@ -180,6 +181,10 @@ def fit_cp_coeffs(
             Ts.append(float(T))
             cps.append(cp)
 
+    return _fit_samples(Ts, cps, T_lo, T_hi)
+
+
+def _fit_samples(Ts, cps, T_lo, T_hi):
     if len(Ts) < 4:
         raise ValueError(
             f"Only {len(Ts)} valid Cp sample(s) in [{T_lo}, {T_hi}] K; "
@@ -217,6 +222,42 @@ def list_available_species(
     """
     with _calculator(calc) as c:
         return list(c.get_available_species(query))
+
+
+def _source(calc):
+    module = sys.modules.get("pyglenn")
+    if isinstance(calc, getattr(module, "ThermochemicalCalculator", ())):
+        return f"pyglenn {getattr(module, '__version__', 'unknown')}"
+    return type(calc).__name__
+
+
+def _fit_glenn(calc, species_id, name, lo, hi, count):
+    # Injected calculators do not require the optional package to be installed.
+    outside = getattr(sys.modules.get("pyglenn"), "TemperatureOutOfRangeError", ())
+    temperatures, values = [], []
+    invalid = 0
+    for t in np.linspace(lo, hi, count):
+        try:
+            props = calc.calculate_properties(species_id, float(t))
+        except outside:
+            continue
+        except Exception as exc:
+            raise ValueError(f"Cp at {t:g} K: {type(exc).__name__}: {exc}") from exc
+        try:
+            raw = _field(props, "cp")
+            if raw is None:
+                raise ValueError(f"missing or null cp in {type(props).__name__}")
+            cp = float(raw)
+        except Exception as exc:
+            raise ValueError(f"Cp at {t:g} K: {type(exc).__name__}: {exc}") from exc
+        if not np.isfinite(cp):
+            invalid += 1
+            continue
+        temperatures.append(float(t))
+        values.append(cp)
+    if invalid:
+        warnings.warn(f"{_source(calc)}: {name}: discarded {invalid} non-finite Cp sample(s)")
+    return _fit_samples(temperatures, values, lo, hi)
 
 
 def import_species_data(
@@ -283,12 +324,7 @@ def import_species_data(
                     warnings.warn(f"pyglenn: no molecular weight for '{name}'; skipping")
                     continue
 
-                Cp_coeffs = fit_cp_coeffs(
-                    lambda T, _id=species_id: _field(c.calculate_properties(_id, T), "cp"),
-                    T_lo,
-                    T_hi,
-                    n_fit_points,
-                )
+                Cp_coeffs = _fit_glenn(c, species_id, name, T_lo, T_hi, n_fit_points)
 
                 Tb = boiling_points.get(name)
                 Tc = critical_temps.get(name)
@@ -304,6 +340,6 @@ def import_species_data(
                     Hf=float(Hf),
                 )
             except Exception as e:  # noqa: BLE001 - report and continue per species
-                warnings.warn(f"pyglenn: could not import '{name}': {e}")
+                warnings.warn(f"{_source(c)}: could not import '{name}': {e}")
 
     return result

@@ -141,3 +141,28 @@ def test_typed_records_and_properties():
     data = import_species_data(["O2", "CO2"], calc=calc)
     assert set(data) == {"O2", "CO2"}
     assert data["O2"].Cp_coeffs == pytest.approx(_CP[1], abs=1e-6)
+
+
+@pytest.mark.parametrize("response", [{}, {"cp": None}, {"cp": "invalid"}])
+def test_invalid_cp_after_four_samples_is_not_hidden(response):
+    class Broken(TypedCalculator):
+        def calculate_properties(self, species_id, temperature):
+            if species_id == 1 and temperature >= 700:
+                return response
+            return super().calculate_properties(species_id, temperature)
+
+    with pytest.warns(UserWarning, match="Broken.*O2.*Cp at 700 K"):
+        data = import_species_data(["O2", "CO2"], calc=Broken())
+    assert set(data) == {"CO2"}
+
+
+@pytest.mark.parametrize("valid", [3, 4])
+def test_nonfinite_samples(valid):
+    calc = FakeGlennCalculator()
+    calc.calculate_properties = lambda sid, t: {"cp": 30 if t < 300 + 100*valid else np.nan}
+    with pytest.warns(UserWarning) as caught:
+        data = import_species_data("O2", calc=calc)
+    assert f"{8-valid} non-finite" in str(caught[0].message)
+    assert bool(data) == (valid == 4)
+    if valid == 3:
+        assert "Only 3 valid" in str(caught[1].message)
