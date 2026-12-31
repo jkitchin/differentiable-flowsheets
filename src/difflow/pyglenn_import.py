@@ -13,8 +13,9 @@ species and exposes a small API::
 
     from pyglenn import ThermochemicalCalculator
     with ThermochemicalCalculator() as calc:
-        rec = calc.get_available_species("O2")[0]      # dict: id, name, phase, molecular_weight, ...
-        p = calc.calculate_properties(rec["id"], 1000.0)  # dict: cp, h_relative, s, ...
+        rec = calc.get_available_species("O2", exact_match=True)[0]
+        p = calc.calculate_properties(rec.id, 1000.0)
+        print(p.cp)  # J/(mol K)
 
 What this adapter maps
 ----------------------
@@ -206,7 +207,7 @@ def list_available_species(
     query: str = "",
     *,
     calc: Any | None = None,
-) -> list[dict[str, Any]]:
+) -> list[Any]:
     """List NASA Glenn species records matching ``query``.
 
     Args:
@@ -217,8 +218,8 @@ def list_available_species(
             None, a temporary one is opened and closed.
 
     Returns:
-        The list of record dicts pyglenn returns (keys include ``id``, ``name``,
-        ``phase``, ``molecular_weight``).
+        Unmodified calculator records. PyGlenn 0.6.0 supplies attributes
+        such as ``record.name``. Legacy calculators may supply dictionaries.
     """
     with _calculator(calc) as c:
         return list(c.get_available_species(query))
@@ -291,13 +292,13 @@ def import_species_data(
         critical_temps: Optional ``{name: Tc}`` (K) to estimate Hvap/Antoine.
 
     Returns:
-        ``{name: SpeciesData}`` keyed by the requested name. Species that cannot
-        be found or fit emit a warning and are omitted. The returned data is
+        ``{name: SpeciesData}`` keyed by the requested name. By default, failed
+        species emit a warning and are omitted. The returned data is
         ideal-gas only (see the module docstring); pair with
         ``CriticalProperties`` for an EOS/CubicThermo.
 
     Example:
-        >>> data = import_species_data(["O2", "CO2", "H2O"])
+        >>> data = import_species_data(["O2", "CO2", "H2O"], strict=True)
         >>> thermo = IdealThermo(data)
     """
     if isinstance(species_names, str):

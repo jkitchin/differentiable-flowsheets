@@ -1,9 +1,4 @@
-"""Tests for the NASA Glenn (pyglenn) thermo-data import adapter.
-
-pyglenn is an optional dependency and is not installed in CI, so these tests
-drive the adapter with a FakeGlennCalculator that implements the documented
-pyglenn API.
-"""
+"""Unit tests for typed and dictionary calculators, also run without PyGlenn."""
 
 import numpy as np
 import pytest

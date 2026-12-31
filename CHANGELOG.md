@@ -6,6 +6,13 @@ All notable changes to difflow are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Read typed PyGlenn heat capacities as well as legacy dictionaries. Report
+  calculator errors with species and temperature instead of treating them as
+  missing samples. Use `import_species_data(..., strict=True)` to reject
+  incomplete imports and non-finite heat capacities.
+
 ## [0.6.0] - 2026-12-24
 
 ### Breaking
