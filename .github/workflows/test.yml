@@ -151,3 +151,32 @@ jobs:
         run: |
           git add -A src/difflow/workspace/data
           git diff --cached --exit-code --stat src/difflow/workspace/data
+
+  pyglenn:
+    name: PyGlenn (${{ matrix.package }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ["pyglenn==0.6.0", "pyglenn"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install the real calculator
+        run: python -m pip install -e ".[pyglenn]" pytest "${{ matrix.package }}"
+      - name: Verify bundled catalog and reject skipped integration tests
+        run: |
+          python -VV
+          python -c "import difflow, pyglenn; from importlib.metadata import version; print(version('difflow'), pyglenn.__version__, pyglenn.__file__)"
+          python -m pytest -q tests/test_pyglenn_import.py
+          python -m pytest -qs tests/test_pyglenn_integration.py --junitxml=pyglenn.xml
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          cases = ET.parse("pyglenn.xml").findall(".//testcase")
+          if not cases or any(case.find("skipped") is not None for case in cases):
+              raise SystemExit("PyGlenn integration tests missing or skipped")
+          PY
