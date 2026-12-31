@@ -123,3 +123,21 @@ def test_missing_pyglenn_raises_importerror():
         pass
     with pytest.raises(ImportError, match="pyglenn"):
         import_species_data(["O2"])
+
+
+class TypedCalculator(FakeGlennCalculator):
+    def get_available_species(self, query):
+        from types import SimpleNamespace
+        return [SimpleNamespace(**r) for r in super().get_available_species(query)]
+
+    def calculate_properties(self, species_id, temperature):
+        from types import SimpleNamespace
+        return SimpleNamespace(**super().calculate_properties(species_id, temperature))
+
+
+def test_typed_records_and_properties():
+    calc = TypedCalculator()
+    assert list_available_species("O2", calc=calc)[0].name == "O2"
+    data = import_species_data(["O2", "CO2"], calc=calc)
+    assert set(data) == {"O2", "CO2"}
+    assert data["O2"].Cp_coeffs == pytest.approx(_CP[1], abs=1e-6)
