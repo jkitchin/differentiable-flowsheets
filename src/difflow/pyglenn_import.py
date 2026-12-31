@@ -284,7 +284,7 @@ def import_species_data(
                     continue
 
                 Cp_coeffs = fit_cp_coeffs(
-                    lambda T, _id=species_id: c.calculate_properties(_id, T)["cp"],
+                    lambda T, _id=species_id: _field(c.calculate_properties(_id, T), "cp"),
                     T_lo,
                     T_hi,
                     n_fit_points,
