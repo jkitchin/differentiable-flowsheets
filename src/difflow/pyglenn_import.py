@@ -13,8 +13,9 @@ species and exposes a small API::
 
     from pyglenn import ThermochemicalCalculator
     with ThermochemicalCalculator() as calc:
-        rec = calc.get_available_species("O2")[0]      # dict: id, name, phase, molecular_weight, ...
-        p = calc.calculate_properties(rec["id"], 1000.0)  # dict: cp, h_relative, s, ...
+        rec = calc.get_available_species("O2", exact_match=True)[0]
+        p = calc.calculate_properties(rec.id, 1000.0)
+        print(p.cp)  # J/(mol K)
 
 What this adapter maps
 ----------------------
@@ -59,6 +60,7 @@ Usage::
 from __future__ import annotations
 
 import contextlib
+import sys
 import warnings
 from typing import Any, Callable
 
@@ -180,6 +182,10 @@ def fit_cp_coeffs(
             Ts.append(float(T))
             cps.append(cp)
 
+    return _fit_samples(Ts, cps, T_lo, T_hi)
+
+
+def _fit_samples(Ts, cps, T_lo, T_hi):
     if len(Ts) < 4:
         raise ValueError(
             f"Only {len(Ts)} valid Cp sample(s) in [{T_lo}, {T_hi}] K; "
@@ -201,7 +207,7 @@ def list_available_species(
     query: str = "",
     *,
     calc: Any | None = None,
-) -> list[dict[str, Any]]:
+) -> list[Any]:
     """List NASA Glenn species records matching ``query``.
 
     Args:
@@ -212,11 +218,49 @@ def list_available_species(
             None, a temporary one is opened and closed.
 
     Returns:
-        The list of record dicts pyglenn returns (keys include ``id``, ``name``,
-        ``phase``, ``molecular_weight``).
+        Unmodified calculator records. PyGlenn 0.6.0 supplies attributes
+        such as ``record.name``. Legacy calculators may supply dictionaries.
     """
     with _calculator(calc) as c:
         return list(c.get_available_species(query))
+
+
+def _source(calc):
+    module = sys.modules.get("pyglenn")
+    if isinstance(calc, getattr(module, "ThermochemicalCalculator", ())):
+        return f"pyglenn {getattr(module, '__version__', 'unknown')}"
+    return type(calc).__name__
+
+
+def _fit_glenn(calc, species_id, name, lo, hi, count, strict):
+    # Injected calculators do not require the optional package to be installed.
+    outside = getattr(sys.modules.get("pyglenn"), "TemperatureOutOfRangeError", ())
+    temperatures, values = [], []
+    invalid = 0
+    for t in np.linspace(lo, hi, count):
+        try:
+            props = calc.calculate_properties(species_id, float(t))
+        except outside:
+            continue
+        except Exception as exc:
+            raise ValueError(f"Cp at {t:g} K: {type(exc).__name__}: {exc}") from exc
+        try:
+            raw = _field(props, "cp")
+            if raw is None:
+                raise ValueError(f"missing or null cp in {type(props).__name__}")
+            cp = float(raw)
+        except Exception as exc:
+            raise ValueError(f"Cp at {t:g} K: {type(exc).__name__}: {exc}") from exc
+        if not np.isfinite(cp):
+            if strict:
+                raise ValueError(f"non-finite Cp at {t:g} K")
+            invalid += 1
+            continue
+        temperatures.append(float(t))
+        values.append(cp)
+    if invalid:
+        warnings.warn(f"{_source(calc)}: {name}: discarded {invalid} non-finite Cp sample(s)")
+    return _fit_samples(temperatures, values, lo, hi)
 
 
 def import_species_data(
@@ -228,6 +272,7 @@ def import_species_data(
     n_fit_points: int = 8,
     boiling_points: dict[str, float] | None = None,
     critical_temps: dict[str, float] | None = None,
+    strict: bool = False,
 ) -> dict[str, SpeciesData]:
     """Import ideal-gas species data from NASA Glenn (pyglenn) as SpeciesData.
 
@@ -242,16 +287,18 @@ def import_species_data(
         T_fit_range: ``(T_lo, T_hi)`` window (K) for the Cp cubic fit.
         n_fit_points: Number of Cp samples across the window.
         boiling_points: Optional ``{name: Tb}`` (K) to estimate Hvap/Antoine.
+        strict: Raise ValueError on the first failed species or non-finite Cp.
+            Out-of-range temperatures may still be skipped if four samples remain.
         critical_temps: Optional ``{name: Tc}`` (K) to estimate Hvap/Antoine.
 
     Returns:
-        ``{name: SpeciesData}`` keyed by the requested name. Species that cannot
-        be found or fit emit a warning and are omitted. The returned data is
+        ``{name: SpeciesData}`` keyed by the requested name. By default, failed
+        species emit a warning and are omitted. The returned data is
         ideal-gas only (see the module docstring); pair with
         ``CriticalProperties`` for an EOS/CubicThermo.
 
     Example:
-        >>> data = import_species_data(["O2", "CO2", "H2O"])
+        >>> data = import_species_data(["O2", "CO2", "H2O"], strict=True)
         >>> thermo = IdealThermo(data)
     """
     if isinstance(species_names, str):
@@ -267,8 +314,7 @@ def import_species_data(
             try:
                 record = _resolve_record(c, name, phase)
                 if record is None:
-                    warnings.warn(f"pyglenn: species not found: '{name}'")
-                    continue
+                    raise ValueError("species not found")
 
                 species_id = _field(record, "id")
                 MW = _field(record, "molecular_weight", "mw", "MW", "molar_mass")
@@ -280,14 +326,10 @@ def import_species_data(
                     default=0.0,
                 )
                 if MW is None:
-                    warnings.warn(f"pyglenn: no molecular weight for '{name}'; skipping")
-                    continue
+                    raise ValueError("no molecular weight")
 
-                Cp_coeffs = fit_cp_coeffs(
-                    lambda T, _id=species_id: c.calculate_properties(_id, T)["cp"],
-                    T_lo,
-                    T_hi,
-                    n_fit_points,
+                Cp_coeffs = _fit_glenn(
+                    c, species_id, name, T_lo, T_hi, n_fit_points, strict
                 )
 
                 Tb = boiling_points.get(name)
@@ -303,7 +345,10 @@ def import_species_data(
                     antoine_coeffs=antoine,
                     Hf=float(Hf),
                 )
-            except Exception as e:  # noqa: BLE001 - report and continue per species
-                warnings.warn(f"pyglenn: could not import '{name}': {e}")
+            except Exception as exc:
+                message = f"{_source(c)}: could not import '{name}': {type(exc).__name__}: {exc}"
+                if strict:
+                    raise ValueError(message) from exc
+                warnings.warn(message, stacklevel=2)
 
     return result
